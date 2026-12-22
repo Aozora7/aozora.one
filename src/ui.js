@@ -13,17 +13,30 @@ import { PROFILE } from './profile.config.js';
 /** 16x16 pixel-grid SVG icons (integer rects only, crispEdges). @type {Record<string, string>} */
 const PIXEL_ICONS = {
   github: `
-    <rect x="5" y="2" width="6" height="1"/>
-    <rect x="3" y="3" width="2" height="1"/><rect x="11" y="3" width="2" height="1"/>
-    <rect x="2" y="4" width="2" height="3"/><rect x="12" y="4" width="2" height="3"/>
-    <rect x="4" y="4" width="8" height="6"/>
-    <rect x="2" y="7" width="2" height="3"/><rect x="12" y="7" width="2" height="3"/>
-    <rect x="3" y="10" width="3" height="2"/><rect x="10" y="10" width="3" height="2"/>
-    <rect x="1" y="10" width="2" height="1"/><rect x="2" y="11" width="2" height="1"/>
-    <rect x="4" y="12" width="2" height="2"/><rect x="10" y="12" width="2" height="2"/>
-    <rect x="6" y="11" width="4" height="3"/>
-    <rect x="5" y="6" width="2" height="2" fill="var(--term-bg-solid)"/>
-    <rect x="9" y="6" width="2" height="2" fill="var(--term-bg-solid)"/>
+    <rect x="4" y="1" width="2" height="1"/><rect x="10" y="1" width="2" height="1"/>
+    <rect x="4" y="2" width="3" height="1"/><rect x="9" y="2" width="3" height="1"/>
+    <rect x="3" y="3" width="10" height="1"/>
+    <rect x="2" y="4" width="12" height="4"/>
+    <rect x="3" y="8" width="10" height="1"/>
+    <rect x="5" y="9" width="6" height="1"/>
+    <rect x="1" y="10" width="2" height="1"/><rect x="5" y="10" width="6" height="1"/>
+    <rect x="2" y="11" width="2" height="1"/><rect x="5" y="11" width="7" height="1"/>
+    <rect x="3" y="12" width="9" height="1"/>
+    <rect x="5" y="13" width="7" height="2"/>
+  `,
+  twitter: `
+    <rect x="9" y="2" width="3" height="1"/>
+    <rect x="2" y="3" width="2" height="1"/><rect x="8" y="3" width="7" height="1"/>
+    <rect x="2" y="4" width="3" height="1"/><rect x="8" y="4" width="6" height="1"/>
+    <rect x="2" y="5" width="5" height="1"/><rect x="8" y="5" width="7" height="1"/>
+    <rect x="3" y="6" width="11" height="1"/>
+    <rect x="2" y="7" width="12" height="1"/>
+    <rect x="3" y="8" width="11" height="1"/>
+    <rect x="4" y="9" width="9" height="1"/>
+    <rect x="3" y="10" width="10" height="1"/>
+    <rect x="1" y="11" width="11" height="1"/>
+    <rect x="2" y="12" width="9" height="1"/>
+    <rect x="4" y="13" width="6" height="1"/>
   `,
   x: `
     <rect x="2" y="2" width="3" height="2"/><rect x="11" y="2" width="3" height="2"/>

@@ -31,14 +31,7 @@ export const PROFILE = {
       label: 'twitter',
       meta: '@aozora',
       href: 'https://x.com/aozora',
-      icon: 'x',
-    },
-    {
-      id: 'blog',
-      label: 'notes',
-      meta: 'aozora.one',
-      href: 'https://aozora.one',
-      icon: 'globe',
+      icon: 'twitter',
     },
     {
       id: 'email',
