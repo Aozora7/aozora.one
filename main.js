@@ -113,6 +113,7 @@ async function mountApp(dims) {
     seed: 7,
     rendererOptions: {
       depth: built.stack.depth,
+      quality: 'low',
       ...(dims.explicit ? {} : { autoResize: false }),
     },
     scenes: { main: wrappedScene },

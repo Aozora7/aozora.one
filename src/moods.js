@@ -43,8 +43,8 @@ export const MOODS = {
     },
     haze: {
       preset: /** @type {const} */ ('day'),
-      color: 0xb6daf4,
-      floor: { near: 0.10, far: 0.44 },
+      color: 0xbce0f6,
+      floor: { near: 0.08, far: 0.48 },
     },
     light: {
       azimuth: 46,
@@ -182,11 +182,13 @@ export function buildMoodPalette(mood, env, stack) {
   /** @param {number[]} r @param {number} b @param {number} [n] */
   const slice = (r, b, n = 2) => r.slice(Math.max(0, b - n), Math.min(r.length, b + n + 1));
 
-  // Far-plane fogged ramps so bg1/bg2/bg3 keep hue and crisp steps under daylight haze
+  // Far-plane fogged ramps so bg1..bg4 keep hue and crisp stepped haze separation
   const pBg2 = stack.planes.find((/** @type {any} */ p) => p.name === 'bg2');
   const pBg3 = stack.planes.find((/** @type {any} */ p) => p.name === 'bg3');
-  const fog2 = pBg2 ? pBg2.haze : 0.30;
-  const fog3 = pBg3 ? pBg3.haze : 0.52;
+  const pBg4 = stack.planes.find((/** @type {any} */ p) => p.name === 'bg4');
+  const fog2 = pBg2 ? pBg2.haze : 0.22;
+  const fog3 = pBg3 ? pBg3.haze : 0.38;
+  const fog4 = pBg4 ? pBg4.haze : 0.54;
 
   const spec = {
     ramps: [
@@ -209,15 +211,18 @@ export function buildMoodPalette(mood, env, stack) {
         { ...o, steps: 5, fill: near },
       ),
       // Sunlit white clouds and bright sunlit concrete
-      litRamp(R.cloud, sunMax, { ...o, steps: 6, fill: farAmb }),
+      litRamp(R.cloud, sunMax, { ...o, steps: 5, fill: farAmb }),
       // Mid-ground (bg2) fogged ramps
       litRamp(slice(R.glass, 3), sunMax, { ...o, steps: 5, fill: farAmb, fog: env.fog.far, fogAmount: fog2 }),
-      litRamp(slice(R.concrete, 3), sunMax, { ...o, steps: 5, fill: farAmb, fog: env.fog.far, fogAmount: fog2 }),
-      // Far-ground (bg3) fogged ramps + red spire in haze
+      litRamp(slice(R.concrete, 3), sunMax, { ...o, steps: 4, fill: farAmb, fog: env.fog.far, fogAmount: fog2 }),
+      // Far-mid (bg3) fogged ramps
       litRamp(slice(R.glass, 3), sunMax, { ...o, steps: 4, fill: farAmb, fog: env.fog.far, fogAmount: fog3 }),
-      litRamp(slice(R.towerRed, 2), sunMax, { ...o, steps: 4, fill: farAmb, fog: env.fog.far, fogAmount: fog3 }),
+      litRamp(slice(R.concrete, 3), sunMax, { ...o, steps: 4, fill: farAmb, fog: env.fog.far, fogAmount: fog3 }),
+      // Farthest skyline (bg4) + red spire in atmospheric mist
+      litRamp(slice(R.glass, 3), sunMax, { ...o, steps: 4, fill: farAmb, fog: env.fog.far, fogAmount: fog4 }),
+      litRamp(slice(R.towerRed, 2), sunMax, { ...o, steps: 4, fill: farAmb, fog: env.fog.far, fogAmount: fog4 }),
       // Air in-betweens over sky and far bands
-      ...airRamps(skyRamp, env, { fogAt: [0.80, 0.92] }),
+      ...airRamps(skyRamp, env, { fogAt: [0.75, 0.84, 0.93] }),
     ],
   };
 
