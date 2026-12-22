@@ -77,24 +77,6 @@ const PIXEL_ICONS = {
   `,
 };
 
-/** 12x12 pixel-art sky & skyline emblem displayed beside the neofetch-style output. */
-const EMBLEM_SVG = `
-  <svg class="term-emblem" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true">
-    <rect x="0" y="0" width="12" height="5" fill="#1e5eb8"/>
-    <rect x="0" y="5" width="12" height="4" fill="#4ea0e6"/>
-    <rect x="0" y="9" width="12" height="3" fill="#9cd2f6"/>
-    <rect x="8" y="2" width="2" height="2" fill="#fff6d4"/>
-    <rect x="2" y="6" width="5" height="2" fill="#f4f8fc"/>
-    <rect x="3" y="5" width="3" height="1" fill="#ffffff"/>
-    <rect x="1" y="8" width="7" height="1" fill="#bad6ee"/>
-    <rect x="6" y="7" width="4" height="2" fill="#e8f3fc"/>
-    <rect x="7" y="6" width="2" height="1" fill="#ffffff"/>
-    <rect x="0" y="10" width="3" height="2" fill="#2c4464"/>
-    <rect x="4" y="9" width="2" height="3" fill="#3a567a"/>
-    <rect x="8" y="10" width="4" height="2" fill="#243854"/>
-  </svg>
-`;
-
 const LINK_ACCENTS = ['ansi-cyan', 'ansi-green', 'ansi-yellow', 'ansi-magenta', 'ansi-blue'];
 
 /** @param {string} key */
@@ -198,7 +180,6 @@ export function mountProfileUi(opts = {}) {
           </div>
 
           <div class="term-fetch term-stream" data-step="1">
-            <div class="term-emblem-box">${EMBLEM_SVG}</div>
             <div class="term-kv">
               <div class="term-kv-row"><span class="term-k ansi-cyan">user</span><span class="ansi-dim">:</span> <span class="term-v term-v-name">${user}</span></div>
               ${profile.handle ? `<div class="term-kv-row"><span class="term-k ansi-blue">handle</span><span class="ansi-dim">:</span> <span class="term-v ansi-sky">${esc(profile.handle)}</span></div>` : ''}

@@ -188,15 +188,15 @@ body.no-hud #profile-overlay {
   color: var(--ui-text-muted);
 }
 
-/* ---- Terminal stage positioned in the open sky zone ---- */
+/* ---- Terminal stage: left-aligned on desktop/ultrawide, centered on narrow/portrait ---- */
 .term-stage {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   justify-content: flex-start;
-  padding: clamp(14px, 5.5vh, 52px) 12px 14px;
+  padding: clamp(18px, 6.5vh, 58px) clamp(16px, 5vw, 72px) 16px;
   overflow-y: auto;
   pointer-events: none;
 }
@@ -204,7 +204,7 @@ body.no-hud #profile-overlay {
 /* ---- Pixel-art terminal window ---- */
 .term-win {
   pointer-events: auto;
-  width: min(468px, 100%);
+  width: min(420px, 100%);
   background: var(--term-bg);
   border: var(--u) solid var(--ui-border-outer);
   box-shadow:
@@ -338,25 +338,7 @@ body.no-hud #profile-overlay {
 
 /* Neofetch-inspired header block */
 .term-fetch {
-  align-items: center;
-  gap: 14px;
   margin-top: 10px;
-}
-
-.term-emblem-box {
-  flex: none;
-  width: 54px;
-  height: 54px;
-  padding: 3px;
-  background: var(--term-bg-solid);
-  border: 2px solid var(--ui-border-lo);
-}
-
-.term-emblem {
-  display: block;
-  width: 100%;
-  height: 100%;
-  image-rendering: pixelated;
 }
 
 .term-kv {
@@ -529,18 +511,15 @@ body.no-hud #profile-overlay {
 .ansi-red { color: var(--ansi-red); }
 .ansi-dim { color: var(--ansi-dim); }
 
-/* Portrait mobile phones */
-@media (max-aspect-ratio: 4/5) {
+/* Portrait mobile phones & narrow viewports: center cleanly */
+@media (max-aspect-ratio: 4/5), (max-width: 720px) {
   .term-stage {
-    padding-top: clamp(20px, 8vh, 72px);
+    align-items: center;
+    padding: clamp(20px, 8vh, 72px) 12px 14px;
   }
   .term-body {
     padding: 11px 12px 12px;
     font-size: 12px;
-  }
-  .term-emblem-box {
-    width: 46px;
-    height: 46px;
   }
   .term-link {
     min-height: 38px;
@@ -550,10 +529,10 @@ body.no-hud #profile-overlay {
   }
 }
 
-/* Ultrawide monitors */
+/* Ultrawide monitors: comfortable left margin framing the skyline & Tokyo Tower on the right */
 @media (min-aspect-ratio: 2/1) and (min-height: 520px) {
   .term-stage {
-    padding-top: clamp(12px, 4.5vh, 40px);
+    padding: clamp(14px, 5vh, 44px) clamp(24px, 7vw, 120px) 16px;
   }
 }
 
@@ -563,10 +542,11 @@ body.no-hud #profile-overlay {
     height: 26px;
   }
   .term-stage {
-    padding: 8px 12px;
+    align-items: flex-start;
+    padding: 8px 16px;
   }
   .term-win {
-    width: min(560px, 100%);
+    width: min(460px, 100%);
   }
   .term-chrome {
     height: 24px;
@@ -578,11 +558,6 @@ body.no-hud #profile-overlay {
   }
   .term-fetch {
     margin-top: 6px;
-    gap: 10px;
-  }
-  .term-emblem-box {
-    width: 40px;
-    height: 40px;
   }
   .term-swatches {
     display: none;
