@@ -2,13 +2,9 @@
 /**
  * Pixel-art terminal profile window + minimal desktop top bar (minimize / restore).
  *
- * Features:
- *  - Fast, snappy terminal boot output (~0.5 s) that types the command and streams ANSI-colored lines
- *  - Semantic `<a href>` links with pixel icons, ANSI color coding, and keyboard focus states
- *  - Functional minimize button in the titleless window bar + desktop top-bar window chip to restore
- *  - Instant skip on click during boot; respects `?nohud=1` for clean scene captures
+ * All visible strings, links, and toggles come from `../config.js`.
  */
-import { PROFILE } from './profile.config.js';
+import { CONFIG } from '../config.js';
 
 /** 16x16 pixel-grid SVG icons (integer rects only, crispEdges). @type {Record<string, string>} */
 const PIXEL_ICONS = {
@@ -115,11 +111,12 @@ function formatClock() {
 
 /**
  * Mount the desktop top bar + pixel-art terminal profile window.
- * @param {{ profile?: typeof PROFILE, instant?: boolean }} [opts]
+ * @param {{ config?: typeof CONFIG, instant?: boolean }} [opts]
  */
 export function mountProfileUi(opts = {}) {
-  const profile = opts.profile ?? PROFILE;
-  const instant = Boolean(opts.instant);
+  const cfg = opts.config ?? CONFIG;
+  const { site, profile, links, labels, behavior } = cfg;
+  const instant = Boolean(opts.instant || !behavior.bootAnimation);
 
   if (typeof document === 'undefined') return null;
   const host = document.getElementById('profile-overlay');
@@ -133,7 +130,9 @@ export function mountProfileUi(opts = {}) {
     return null;
   }
 
-  document.title = profile.name ? `${profile.name} — terminal` : 'terminal';
+  if (site.pageTitle) document.title = site.pageTitle;
+  const descMeta = document.querySelector('meta[name="description"]');
+  if (descMeta && site.description) descMeta.setAttribute('content', site.description);
 
   const user = esc(profile.name || 'user');
   const hostName = esc(profile.host || 'localhost');
@@ -141,7 +140,7 @@ export function mountProfileUi(opts = {}) {
 
   const promptPrefix = `<span class="ansi-green">${user}</span><span class="ansi-dim">@</span><span class="ansi-cyan">${hostName}</span><span class="ansi-dim">:</span><span class="ansi-blue">~</span><span class="ansi-dim">$</span>`;
 
-  const linksHtml = profile.links.map((link, idx) => {
+  const linksHtml = links.map((link, idx) => {
     const isExternal = /^https?:\/\//i.test(link.href);
     const attrs = isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
     const colorCls = LINK_ACCENTS[idx % LINK_ACCENTS.length];
@@ -156,23 +155,21 @@ export function mountProfileUi(opts = {}) {
     `;
   }).join('');
 
-  const finalStep = profile.links.length + 4;
+  const finalStep = links.length + 4;
 
   host.innerHTML = `
-    <header class="desk-bar" aria-label="Desktop bar">
-      <button type="button" class="desk-task is-open" id="desk-restore-btn" aria-pressed="true" aria-label="Toggle terminal window" title="Minimize / Restore terminal">
+    <header class="desk-bar" aria-label="${esc(labels.desktopBarAriaLabel)}">
+      <button type="button" class="desk-task is-open" id="desk-restore-btn" aria-pressed="true" aria-label="${esc(labels.toggleAriaLabel)}" title="${esc(labels.toggleTitle)}">
         <span class="desk-led" aria-hidden="true"></span>
         <span class="desk-glyph" aria-hidden="true">&gt;_</span>
         <span class="desk-label">${user}</span>
         <span class="desk-hint" id="desk-hint"></span>
       </button>
-      <div class="desk-right">
-        <span class="desk-clock" id="desk-clock" aria-label="Local time">${formatClock()}</span>
-      </div>
+      ${behavior.showClock ? `<div class="desk-right"><span class="desk-clock" id="desk-clock" aria-label="${esc(labels.clockAriaLabel)}">${formatClock()}</span></div>` : ''}
     </header>
 
     <div class="term-stage" id="term-stage">
-      <main class="term-win" id="term-win" aria-label="Profile terminal">
+      <main class="term-win" id="term-win" aria-label="${esc(labels.terminalAriaLabel)}">
         <div class="term-chrome">
           <div class="term-chrome-dots" aria-hidden="true">
             <span class="term-dot term-dot-a"></span>
@@ -180,7 +177,7 @@ export function mountProfileUi(opts = {}) {
             <span class="term-dot term-dot-c"></span>
           </div>
           <div class="term-chrome-actions">
-            <button type="button" class="term-ctrl-btn" id="term-min-btn" aria-label="Minimize terminal" title="Minimize">
+            <button type="button" class="term-ctrl-btn" id="term-min-btn" aria-label="${esc(labels.minimizeAriaLabel)}" title="${esc(labels.minimizeTitle)}">
               <span class="term-min-glyph" aria-hidden="true"></span>
             </button>
           </div>
@@ -194,9 +191,9 @@ export function mountProfileUi(opts = {}) {
 
           <div class="term-fetch term-stream" data-step="1">
             <div class="term-kv">
-              <div class="term-kv-row"><span class="term-k ansi-cyan">user</span><span class="ansi-dim">:</span> <span class="term-v term-v-name">${user}</span></div>
-              ${profile.handle ? `<div class="term-kv-row"><span class="term-k ansi-blue">handle</span><span class="ansi-dim">:</span> <span class="term-v ansi-sky">${esc(profile.handle)}</span></div>` : ''}
-              ${profile.bio ? `<div class="term-kv-row"><span class="term-k ansi-yellow">bio</span><span class="ansi-dim">:</span> <span class="term-v">${esc(profile.bio)}</span></div>` : ''}
+              <div class="term-kv-row"><span class="term-k ansi-cyan">${esc(labels.userKey)}</span><span class="ansi-dim">:</span> <span class="term-v term-v-name">${user}</span></div>
+              ${profile.handle ? `<div class="term-kv-row"><span class="term-k ansi-blue">${esc(labels.handleKey)}</span><span class="ansi-dim">:</span> <span class="term-v ansi-sky">${esc(profile.handle)}</span></div>` : ''}
+              ${profile.bio ? `<div class="term-kv-row"><span class="term-k ansi-yellow">${esc(labels.bioKey)}</span><span class="ansi-dim">:</span> <span class="term-v">${esc(profile.bio)}</span></div>` : ''}
               <div class="term-swatches" aria-hidden="true">
                 <span class="sw sw-1"></span><span class="sw sw-2"></span><span class="sw sw-3"></span><span class="sw sw-4"></span><span class="sw sw-5"></span><span class="sw sw-6"></span>
               </div>
@@ -206,10 +203,10 @@ export function mountProfileUi(opts = {}) {
           <div class="term-rule term-stream" data-step="2" aria-hidden="true"></div>
 
           <div class="term-section-hdr term-stream" data-step="3">
-            <span class="ansi-dim">#</span> <span class="ansi-green">links</span>
+            <span class="ansi-dim">#</span> <span class="ansi-green">${esc(labels.linksHeading)}</span>
           </div>
 
-          <nav class="term-links" aria-label="Profile links">
+          <nav class="term-links" aria-label="${esc(labels.linksAriaLabel)}">
             ${linksHtml}
           </nav>
 
@@ -228,7 +225,7 @@ export function mountProfileUi(opts = {}) {
   const minBtn = /** @type {HTMLButtonElement} */ (document.getElementById('term-min-btn'));
   const deskBtn = /** @type {HTMLButtonElement} */ (document.getElementById('desk-restore-btn'));
   const deskHint = /** @type {HTMLElement} */ (document.getElementById('desk-hint'));
-  const clockEl = /** @type {HTMLElement} */ (document.getElementById('desk-clock'));
+  const clockEl = document.getElementById('desk-clock');
   const streamEls = Array.from(host.querySelectorAll('.term-stream'));
 
   let minimized = false;
@@ -252,10 +249,8 @@ export function mountProfileUi(opts = {}) {
     deskBtn.classList.toggle('is-open', !minimized);
     deskBtn.classList.toggle('is-minimized', minimized);
     deskBtn.setAttribute('aria-pressed', String(!minimized));
-    deskHint.textContent = minimized ? '[restore]' : '';
-    if (!minimized) {
-      finishBootNow();
-    }
+    deskHint.textContent = minimized ? labels.restoreHint : '';
+    if (!minimized) finishBootNow();
   }
 
   minBtn.addEventListener('click', () => setMinimized(true));
@@ -267,17 +262,17 @@ export function mountProfileUi(opts = {}) {
     if (e.key === 'Escape' && !minimized) setMinimized(true);
   });
 
-  // Update desktop top bar clock every 15 s
-  const clockInterval = window.setInterval(() => {
-    clockEl.textContent = formatClock();
-  }, 15000);
+  const clockInterval = clockEl
+    ? window.setInterval(() => { clockEl.textContent = formatClock(); }, 15000)
+    : 0;
 
-  // Fast, snappy terminal boot output (~0.52 s total)
-  if (instant) {
+  if (behavior.startMinimized) {
+    finishBootNow();
+    setMinimized(true);
+  } else if (instant) {
     finishBootNow();
   } else {
     let delay = 55;
-    // Type the command quickly in small bursts
     for (let i = 1; i <= cmdText.length; i++) {
       const slice = cmdText.slice(0, i);
       timers.push(window.setTimeout(() => {
@@ -285,7 +280,6 @@ export function mountProfileUi(opts = {}) {
       }, delay));
       delay += 15;
     }
-    // Brief enter beat, then stream each output section/link rapidly
     delay += 45;
     timers.push(window.setTimeout(() => {
       if (!bootDone) cmdCursorEl.classList.add('is-hidden');
@@ -310,7 +304,7 @@ export function mountProfileUi(opts = {}) {
     finishBoot: finishBootNow,
     dispose: () => {
       for (const id of timers) window.clearTimeout(id);
-      window.clearInterval(clockInterval);
+      if (clockInterval) window.clearInterval(clockInterval);
     },
   };
 }

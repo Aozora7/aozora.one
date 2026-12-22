@@ -7,11 +7,11 @@
 <body style="margin:0;background:#000">
   <canvas id="view"></canvas>
   <script type="module">
-    import { createApp, readParam } from './engine/pixelcore.js';
-    import { createCityScene } from './src/scene.js';
+    import { createApp, readParam } from '../engine/pixelcore.js';
+    import { createCityScene } from '../src/scene.js';
 
-    const W = Number(readParam(location.search, 'w', 860));
-    const H = Number(readParam(location.search, 'h', 440));
+    const W = Number(readParam(location.search, 'w', 1280));
+    const H = Number(readParam(location.search, 'h', 560));
     const moodId = readParam(location.search, 'mood', 'day');
     const seed = Number(readParam(location.search, 'seed', 7));
 

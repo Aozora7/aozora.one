@@ -329,7 +329,7 @@ async function main() {
 
   const chromePath = findChrome();
   const { srv, port } = await startServer();
-  const url = `http://127.0.0.1:${port}/export.html?mood=${encodeURIComponent(mood)}&w=${W}&h=${H}&seed=${seed}`;
+  const url = `http://127.0.0.1:${port}/scripts/export.html?mood=${encodeURIComponent(mood)}&w=${W}&h=${H}&seed=${seed}`;
   console.log(`export-layers: starting pixelcore WebGL2 bake (${W}x${H}, mood=${mood})...`);
 
   const t0 = Date.now();

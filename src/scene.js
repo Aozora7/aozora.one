@@ -37,7 +37,7 @@ export function computeWorldMetrics(W, H) {
 }
 
 /**
- * Paint geometric straight-line anime pixel-art cumulus clouds (inspired by 1000_F_759444607):
+ * Paint geometric straight-line anime pixel-art cumulus clouds:
  * built strictly from stacked horizontal, vertical, and 45°-chamfered octagonal blocks (no circles,
  * no blobby noise!) quantized to 2 px grid steps, with crisp rectilinear/45° sunlit cream-ivory
  * upper-right volumes stepping cleanly into pale aqua and cool teal-cerulean shadow blocks.
@@ -133,7 +133,7 @@ function paintCumulusCluster(pb, blocks, cloudRamp, seed = 1) {
 }
 
 /**
- * Paint a bold, high-contrast clustered Japanese urban tree in the style of 1000_F_759444607:
+ * Paint a bold, high-contrast clustered Japanese urban tree:
  * deep indigo-teal underside shadow pockets, rich emerald leaf bunches, and popping sunlit
  * lime-yellow upper foliage clusters with crisp jagged 2 px pixel cluster edges and trunk hints.
  * @param {any} pb @param {number} cx @param {number} baseY @param {number} w @param {number} h
@@ -219,7 +219,7 @@ function paintClusterTree(pb, cx, baseY, w, h, z, R, seed) {
 }
 
 /**
- * Paint a protruding vertical Japanese shop banner/signboard on a building side (like 1000_F_759444607).
+ * Paint a protruding vertical Japanese shop banner/signboard on a building side.
  * @param {any} pb @param {number} x @param {number} y @param {number} w @param {number} h
  * @param {number} z @param {number} bgCol @param {number} borderCol @param {number} glyphCol @param {number} seed
  */
@@ -246,7 +246,7 @@ function paintVerticalBanner(pb, x, y, w, h, z, bgCol, borderCol, glyphCol, seed
 }
 
 /**
- * Paint a 3D rooftop steel-frame billboard sign (inspired by the red/yellow diamond rooftop sign in 1000_F_759444607).
+ * Paint a 3D rooftop steel-frame billboard sign with a bold geometric diamond/stripe motif.
  * @param {any} pb @param {number} x @param {number} roofY @param {number} w @param {number} h
  * @param {number} z @param {any} R @param {'red'|'blue'|'gold'} theme
  */
