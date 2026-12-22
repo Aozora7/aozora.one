@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>pixelcore offline layer exporter</title>
+</head>
+<body style="margin:0;background:#000">
+  <canvas id="view"></canvas>
+  <script type="module">
+    import { createApp, readParam } from './engine/pixelcore.js';
+    import { createCityScene } from './src/scene.js';
+
+    const W = Number(readParam(location.search, 'w', 860));
+    const H = Number(readParam(location.search, 'h', 440));
+    const moodId = readParam(location.search, 'mood', 'day');
+    const seed = Number(readParam(location.search, 'seed', 7));
+
+    const canvas = document.getElementById('view');
+    canvas.width = W;
+    canvas.height = H;
+
+    const built = createCityScene({ W, H, moodId, seed, interactive: false, panoramic: true });
+    let sceneInst = null;
+    const app = await createApp({
+      canvas,
+      width: W,
+      height: H,
+      seed,
+      rendererOptions: { depth: built.stack.depth, quality: 'low', autoResize: false, scale: 1 },
+      scenes: { main: (a) => { sceneInst = built.factory(a); return sceneInst; } },
+      initial: 'main',
+    });
+
+    /**
+     * Capture one isolated layer as base64 RGBA PNG data URLs (final + depth) for Node post-processing.
+     * @param {string} id
+     */
+    window.__exportLayer = (id) => {
+      sceneInst.isolateForExport(id);
+      app.renderer.begin(sceneInst.camera, 0);
+      sceneInst.render(app.renderer);
+      app.renderer.end();
+      app.renderer.settle(4);
+      const finalPng = app.renderer.captureDataURL('final', 1);
+      const depthPng = id === 'sky' ? null : app.renderer.captureDataURL('depth', 1);
+      return { id, finalPng, depthPng };
+    };
+    window.__exportMeta = () => sceneInst.exportMetadata();
+    window.__exportReady = true;
+  </script>
+</body>
+</html>

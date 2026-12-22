@@ -15,7 +15,7 @@ import {
   setFrame, bakeScene, layerStack, registerPalette, rampFrom, makeRng, valueNoise,
   shapeRect, shapePoly, shapeEdge, formPlane, formRound, formBevel, formRelief,
   patternOf, paintSurface, skyGradient, cloudField, Plate, bakeRim, bakeOcclusion,
-  castKeyShade, createWind, createLife, createField, createWarp, STEP,
+  castKeyShade, createWind, createLife, createField, createWarp, STEP, zToByte,
   Z, OCC_CAST, makeStyle, hexToLinear, cycle, pulse, loopParticles, loopWind,
   withUrlEnv,
 } from '../engine/pixelcore.js';
@@ -321,10 +321,13 @@ function paintTokyoSpire(pb, cx, baseY, h, z, R) {
  * Create the complete 7-plane pulled-back pixelcore Tokyo cityscape for any viewport [W, H] and mood.
  * @param {{ W: number, H: number, moodId?: string, seed?: number, interactive?: boolean }} opts
  */
-export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = true }) {
+export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = true, panoramic = false }) {
   setFrame(W, H);
   const mood = getMood(moodId);
-  const { WORLD_W, WORLD_H, baseCamX, baseCamY } = computeWorldMetrics(W, H);
+  const metrics = panoramic
+    ? { WORLD_W: W, WORLD_H: H, baseCamX: 0, baseCamY: 0 }
+    : computeWorldMetrics(W, H);
+  const { WORLD_W, WORLD_H, baseCamX, baseCamY } = metrics;
 
   // 4 distinct receding background city layers (bg1 -> bg4) + sky + play + fore = 7 depth planes!
   const stack = layerStack({
@@ -985,7 +988,9 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
 
     const span = WORLD_W + totalW + 180;
     const u = cycle(t + 4.2, LOOP_T, 1);
-    const headX = Math.round(-totalW - 60 + u * span);
+    const headX = drawFlags.trainXOverride !== null
+      ? drawFlags.trainXOverride
+      : Math.round(-totalW - 60 + u * span);
     const baseY = RAIL_Y;
     const topY = baseY - carH;
     lastTrainBox = { x: headX, y: topY, w: totalW, h: carH };
@@ -1216,7 +1221,32 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
 
   /** @type {any} */ let life = null;
   /** @type {any[]} */ let warps = [];
+  /** @type {any} */ let fullBaked = null;
   const pointerState = { nx: 0, ny: 0, curX: 0, curY: 0 };
+  const drawFlags = { train: true, wires: true, ambient: true, trainXOverride: /** @type {number | null} */ (null) };
+
+  /**
+   * Clone a baked layer keeping only pixels whose depth byte passes `pred(zb)`.
+   * Used by the offline layer exporter to split viaduct_back vs viaduct_front cleanly.
+   * @param {any} layer @param {string} name @param {(zb: number) => boolean} pred
+   */
+  function filterBakedLayerByZ(layer, name, pred) {
+    const n = layer.width * layer.height;
+    const albedo = new Uint8Array(layer.albedo);
+    const aux = new Uint8Array(layer.aux);
+    const mat = layer.mat ? new Uint8Array(layer.mat) : undefined;
+    const ao = layer.ao ? new Uint8Array(layer.ao) : undefined;
+    for (let i = 0; i < n; i++) {
+      const zb = aux[i * 4];
+      if (!zb || !pred(zb)) {
+        albedo[i * 4] = 0; albedo[i * 4 + 1] = 0; albedo[i * 4 + 2] = 0; albedo[i * 4 + 3] = 0;
+        aux[i * 4] = 0; aux[i * 4 + 1] = 0; aux[i * 4 + 2] = 128; aux[i * 4 + 3] = 128;
+        if (mat) mat[i] = 0;
+        if (ao) ao[i] = 255;
+      }
+    }
+    return { ...layer, name, albedo, aux, ...(mat ? { mat } : {}), ...(ao ? { ao } : {}) };
+  }
 
   /** @param {any} app */
   const factory = (app) => {
@@ -1240,6 +1270,7 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           size: [WORLD_W, WORLD_H],
           seed,
         });
+        fullBaked = baked;
         app.renderer.setEnvironment(ENV);
         app.renderer.preloadPalette(paletteName);
         app.setLayers(baked);
@@ -1300,15 +1331,85 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
       render(/** @type {any} */ r) {
         const mod = ((r.time % LOOP_T) + LOOP_T) % LOOP_T;
         const t = Math.abs(mod - LOOP_T) < 1e-5 ? 0 : mod;
-        if (life) {
+        if (life && drawFlags.ambient) {
           life.draw(r.batch, 0, r.camera);
           life.draw(r.batch, 1);
           life.drawFx(r.fx);
           life.lights(r);
         }
-        drawCommuterTrain(r, t);
-        drawCatenaryWires(r, t);
-        drawAmbientMovers(r, t);
+        if (drawFlags.train) drawCommuterTrain(r, t);
+        if (drawFlags.wires) drawCatenaryWires(r, t);
+        if (drawFlags.ambient) drawAmbientMovers(r, t);
+      },
+      /**
+       * Isolate one named export layer on the active WebGL2 renderer so scripts/export-layers.mjs
+       * can capture crisp pre-lit, palette-snapped PNGs in a single Chrome session.
+       * @param {'all'|'sky'|'bg4'|'bg3'|'bg2'|'bg1'|'viaduct_back'|'viaduct_front'|'train'|'fore'} id
+       */
+      isolateForExport(id) {
+        if (!fullBaked) throw new Error('scene not baked yet');
+        const byName = Object.fromEntries(fullBaked.layers.map((/** @type {any} */ l) => [l.name, l]));
+        const frontCutZb = zToByte(Z.FRONT + 0.045);
+        drawFlags.train = false;
+        drawFlags.wires = false;
+        drawFlags.ambient = false;
+        drawFlags.trainXOverride = null;
+
+        if (id === 'all') {
+          drawFlags.train = true;
+          drawFlags.wires = true;
+          drawFlags.ambient = true;
+          app.setLayers(fullBaked.layers);
+          return;
+        }
+        if (id === 'train') {
+          const emptyPlay = filterBakedLayerByZ(byName.surface, 'surface', () => false);
+          drawFlags.train = true;
+          drawFlags.trainXOverride = 120;
+          app.setLayers([emptyPlay]);
+          return;
+        }
+        if (id === 'viaduct_back') {
+          const back = filterBakedLayerByZ(byName.surface, 'surface', (zb) => zb > frontCutZb);
+          app.setLayers([back]);
+          return;
+        }
+        if (id === 'viaduct_front') {
+          const front = filterBakedLayerByZ(byName.surface, 'surface', (zb) => zb <= frontCutZb);
+          app.setLayers([front]);
+          return;
+        }
+        const one = byName[id];
+        if (!one) throw new Error(`unknown export layer: ${id}`);
+        app.setLayers([one]);
+      },
+      /** Return scene geometry & mood metadata needed by the lightweight 2D Canvas runtime. */
+      exportMetadata() {
+        const layerParallax = Object.fromEntries(stack.layers.map((/** @type {any} */ l) => [l.name, l.parallax]));
+        return {
+          moodId: mood.id,
+          moodLabel: mood.label,
+          loopT: LOOP_T,
+          world: [WORLD_W, WORLD_H],
+          skyZenith: `#${mood.skyStops[0].toString(16).padStart(6, '0')}`,
+          ui: mood.ui,
+          parallax: layerParallax,
+          railY: RAIL_Y,
+          farBridgeY,
+          mastXs,
+          signalPos,
+          beacons,
+          glintsBg3,
+          steamVentsBg1,
+          treeBoxesBg1,
+          colors: {
+            signal: R.signal,
+            cloud: R.cloud,
+            steel: R.steel,
+            train: R.train,
+            stripe: R.stripe,
+          },
+        };
       },
       inspect: () => ({
         mood: mood.id,
