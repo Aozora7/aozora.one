@@ -89,12 +89,19 @@ export const CONFIG = {
     terminalAriaLabel: 'Profile terminal',
     linksAriaLabel: 'Profile links',
     clockAriaLabel: 'Local time',
+    loginAriaLabel: 'Loading desktop session',
+    loginTag: 'tty1',
+    loginStatusStarting: 'starting session...',
+    loginStatusLoading: 'loading desktop',
+    loginStatusReady: 'session ready',
   },
 
   /** Optional UI behavior toggles. */
   behavior: {
     /** Show the local HH:MM clock on the right side of the top desktop bar. */
     showClock: true,
+    /** Show the OS login loading screen while cityscape assets load. */
+    loginScreen: true,
     /** Stream the terminal boot command & output on load (clicking skips immediately). */
     bootAnimation: true,
     /** Start with the terminal minimized to the top bar. */

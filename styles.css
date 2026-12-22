@@ -87,8 +87,200 @@ body {
   display: none;
 }
 
-body.no-hud #profile-overlay {
+body.no-hud #profile-overlay,
+body.no-hud #login-screen {
   display: none;
+}
+
+/* ---- Pixel-art OS login / session loading screen ---- */
+.login-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background-color: #0b1628;
+  background-image:
+    radial-gradient(circle at 50% 42%, rgba(36, 118, 178, 0.28) 0%, rgba(11, 22, 40, 0.96) 68%),
+    repeating-linear-gradient(
+      to bottom,
+      rgba(126, 196, 244, 0.04) 0 2px,
+      transparent 2px 6px
+    );
+  opacity: 1;
+  transition: opacity 180ms steps(4);
+}
+
+.login-screen.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.login-screen.is-gone {
+  display: none;
+}
+
+.login-card {
+  width: min(336px, 100%);
+  padding: var(--u);
+  background: var(--term-bg);
+  border: var(--u) solid var(--ui-border-outer);
+  box-shadow:
+    inset 0 var(--u) 0 0 var(--ui-border-hi),
+    inset var(--u) 0 0 0 var(--ui-border-hi),
+    inset 0 calc(var(--u) * -1) 0 0 var(--ui-border-lo),
+    inset calc(var(--u) * -1) 0 0 0 var(--ui-border-lo),
+    calc(var(--u) * 2) calc(var(--u) * 2) 0 0 rgba(5, 10, 20, 0.65);
+  clip-path: polygon(
+    var(--u) 0,
+    calc(100% - var(--u)) 0,
+    100% var(--u),
+    100% calc(100% - var(--u)),
+    calc(100% - var(--u)) 100%,
+    var(--u) 100%,
+    0 calc(100% - var(--u)),
+    0 var(--u)
+  );
+}
+
+.login-chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  padding: 0 10px;
+  background: var(--term-chrome);
+  border-bottom: var(--u) solid var(--ui-border-outer);
+  box-shadow: inset 0 calc(var(--u) * -1) 0 0 var(--ui-border-lo);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.login-chrome-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.login-glyph {
+  color: var(--ansi-cyan);
+  font-weight: 700;
+}
+
+.login-host {
+  color: var(--ui-text);
+  letter-spacing: 0.03em;
+}
+
+.login-tag {
+  color: var(--ansi-dim);
+  letter-spacing: 0.05em;
+}
+
+.login-body {
+  padding: 16px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.login-user-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.login-avatar {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  background: #142742;
+  border: 2px solid var(--ui-border-outer);
+  box-shadow:
+    inset 0 2px 0 0 rgba(126, 196, 244, 0.35),
+    inset 0 -2px 0 0 rgba(0, 0, 0, 0.35);
+}
+
+.login-avatar-svg {
+  width: 26px;
+  height: 26px;
+  fill: var(--ansi-cyan);
+}
+
+.login-screen.is-ready .login-avatar-svg {
+  fill: var(--ansi-green);
+}
+
+.login-ident {
+  min-width: 0;
+  flex: 1;
+}
+
+.login-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.3;
+}
+
+.login-status {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--ui-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.login-screen.is-ready .login-status {
+  color: var(--ansi-green);
+}
+
+.login-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.login-bar {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 3px;
+  padding: 4px;
+  background: #08101d;
+  border: 2px solid var(--ui-border-outer);
+  box-shadow: inset 0 2px 0 0 rgba(0, 0, 0, 0.5);
+}
+
+.login-seg {
+  height: 9px;
+  background: #172b47;
+}
+
+.login-seg.is-filled {
+  background: var(--ansi-cyan);
+  box-shadow: inset 0 2px 0 0 rgba(255, 255, 255, 0.35);
+}
+
+.login-screen.is-ready .login-seg.is-filled {
+  background: var(--ansi-green);
+}
+
+.login-pct {
+  flex: none;
+  min-width: 34px;
+  text-align: right;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ansi-cyan);
+}
+
+.login-screen.is-ready .login-pct {
+  color: var(--ansi-green);
 }
 
 /* Root overlay: desktop top bar + centered terminal stage */

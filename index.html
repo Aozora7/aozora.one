@@ -17,6 +17,7 @@
     <canvas id="view" tabindex="0" aria-label="Animated pixel-art cityscape"></canvas>
   </div>
   <div id="profile-overlay"></div>
+  <div id="login-screen" class="login-screen" role="status" aria-live="polite"></div>
   <pre id="err"></pre>
   <script>
     addEventListener('error', (e) => { document.getElementById('err').textContent = String(e.message || e); });

@@ -42,12 +42,18 @@ function hash2(x, y, seed = 1) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** Load an Image from URL. @param {string} src @returns {Promise<HTMLImageElement>} */
+/** Load and decode an Image from URL so first canvas paint is hitch-free. @param {string} src @returns {Promise<HTMLImageElement>} */
 function loadImage(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.decoding = 'async';
-    img.onload = () => resolve(img);
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => {}).finally(() => resolve(img));
+      } else {
+        resolve(img);
+      }
+    };
     img.onerror = () => reject(new Error(`Failed to load ${src}`));
     img.src = src;
   });
@@ -76,17 +82,24 @@ function sampleTopRgb(img) {
 /**
  * Load a pre-exported mood pack (`assets/moods/<moodId>/manifest.json` + all layer PNGs).
  * @param {string} moodId
+ * @param {(progress: { loaded: number, total: number, layerId?: string }) => void} [onProgress]
  */
-export async function loadMoodPack(moodId = 'day') {
+export async function loadMoodPack(moodId = 'day', onProgress) {
   const base = `assets/moods/${encodeURIComponent(moodId)}`;
   const res = await fetch(`${base}/manifest.json`);
   if (!res.ok) throw new Error(`Mood pack "${moodId}" not found (${res.status})`);
   const manifest = await res.json();
 
   const entries = Object.entries(manifest.layers);
+  const total = entries.length;
+  let loadedCount = 0;
+  onProgress?.({ loaded: 0, total });
+
   const loaded = await Promise.all(
     entries.map(async ([id, info]) => {
       const img = await loadImage(`${base}/${info.file}`);
+      loadedCount++;
+      onProgress?.({ loaded: loadedCount, total, layerId: id });
       return [id, { ...info, img }];
     }),
   );

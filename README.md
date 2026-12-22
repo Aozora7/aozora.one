@@ -21,7 +21,7 @@ Open [`config.js`](config.js) and edit the `CONFIG` object:
 - `links` — array of `{ id, label, meta, icon, href }` or `{ id, label, meta, icon, copy }` items. Set `href` to open a URL/`mailto:` link, or set `copy` (a string, or `true` to copy `meta`) to render a click-to-copy button with `[copy]` / `[copied!]` terminal feedback. Built-in 16×16 pixel icon keys:
   `github`, `twitter`, `x`, `mail`, `globe`, `discord`, `bluesky`, `blog`, `rss`.
 - `labels` — all visible field keys (`user`, `handle`, `bio`, `links`), tooltips, and accessibility labels.
-- `behavior` — toggles for `showClock`, `bootAnimation`, and `startMinimized`.
+- `behavior` — toggles for `showClock`, `loginScreen`, `bootAnimation`, and `startMinimized`.
 
 No build step is needed after editing `config.js`.
 
