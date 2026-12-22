@@ -21,38 +21,51 @@ export const CONFIG = {
     /** Hostname shown in the terminal prompt. */
     host: 'aozora.one',
     /** Optional handle row (set to '' to hide). */
-    handle: '@aozora',
+    handle: '',
     /** Optional short bio / tagline row (set to '' to hide). */
-    bio: 'building things under open skies.',
+    bio: '',
     /** Command typed when the terminal opens. */
-    command: 'whoami --links',
+    command: 'whoami',
   },
 
   /**
    * Profile links rendered as interactive terminal rows.
+   * Each entry takes either:
+   *   - `href`: URL or mailto link to open
+   *   - `copy`: text to copy to the clipboard on click (or `true` to copy `meta`)
+   *
    * Built-in 16x16 pixel icon keys:
    *   'github' | 'twitter' | 'x' | 'mail' | 'globe' | 'discord' | 'bluesky' | 'blog' | 'rss'
+   *
+   * @type {Array<{ id: string, label: string, meta?: string, icon: string, href?: string, copy?: string | boolean }>}
    */
   links: [
     {
       id: 'github',
       label: 'github',
-      meta: 'github.com/aozora',
-      href: 'https://github.com/aozora',
+      meta: 'github.com/aozora7',
+      href: 'https://github.com/Aozora7/',
       icon: 'github',
     },
     {
       id: 'twitter',
       label: 'twitter',
-      meta: '@aozora',
-      href: 'https://x.com/aozora',
+      meta: '@aozora_one',
+      href: 'https://x.com/aozora_one',
       icon: 'twitter',
+    },
+    {
+      id: 'discord',
+      label: 'discord',
+      meta: 'aozora.one',
+      copy: 'aozora.one',
+      icon: 'discord',
     },
     {
       id: 'email',
       label: 'email',
-      meta: 'hello@aozora.one',
-      href: 'mailto:hello@aozora.one',
+      meta: 'aozora@aozora.one',
+      href: 'mailto:aozora@aozora.one',
       icon: 'mail',
     },
   ],
@@ -63,6 +76,10 @@ export const CONFIG = {
     handleKey: 'handle',
     bioKey: 'bio',
     linksHeading: 'links',
+    copyBadge: '[copy]',
+    copiedBadge: '[copied!]',
+    copyFailedBadge: '[failed]',
+    copyTitlePrefix: 'Copy',
     restoreHint: '[restore]',
     minimizeTitle: 'Minimize',
     minimizeAriaLabel: 'Minimize terminal',

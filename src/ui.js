@@ -103,6 +103,37 @@ function esc(s) {
     .replaceAll('"', '&quot;');
 }
 
+/**
+ * Copy text to clipboard with an execCommand fallback for non-HTTPS LAN previews.
+ * @param {string} text
+ * @returns {Promise<boolean>}
+ */
+async function copyToClipboard(text) {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to legacy selection copy below.
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    ta.style.pointerEvents = 'none';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Format HH:MM for the minimal desktop top bar clock. */
 function formatClock() {
   const d = new Date();
@@ -141,16 +172,34 @@ export function mountProfileUi(opts = {}) {
   const promptPrefix = `<span class="ansi-green">${user}</span><span class="ansi-dim">@</span><span class="ansi-cyan">${hostName}</span><span class="ansi-dim">:</span><span class="ansi-blue">~</span><span class="ansi-dim">$</span>`;
 
   const linksHtml = links.map((link, idx) => {
-    const isExternal = /^https?:\/\//i.test(link.href);
-    const attrs = isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
     const colorCls = LINK_ACCENTS[idx % LINK_ACCENTS.length];
-    return `
-      <a class="term-link term-stream" data-step="${idx + 4}" href="${esc(link.href)}"${attrs} data-link-id="${esc(link.id)}">
+    const copyValue = typeof link.copy === 'string'
+      ? link.copy
+      : (link.copy === true ? (link.meta || '') : '');
+    const hasCopy = copyValue.length > 0;
+    const metaText = link.meta || (hasCopy ? copyValue : link.href) || '';
+    const innerHtml = `
         <span class="term-link-idx ansi-dim">[${idx + 1}]</span>
         <span class="term-link-icon ${colorCls}">${iconSvg(link.icon)}</span>
         <span class="term-link-label ${colorCls}">${esc(link.label)}</span>
-        <span class="term-link-arrow ansi-dim">-&gt;</span>
-        <span class="term-link-meta">${esc(link.meta || link.href)}</span>
+        <span class="term-link-arrow ansi-dim">${hasCopy ? '::' : '-&gt;'}</span>
+        <span class="term-link-meta">${esc(metaText)}</span>${hasCopy ? `
+        <span class="term-link-badge" aria-live="polite">${esc(labels.copyBadge || '[copy]')}</span>` : ''}
+    `;
+
+    if (hasCopy) {
+      const copyTitle = `${labels.copyTitlePrefix || 'Copy'} ${metaText}`;
+      return `
+      <button type="button" class="term-link term-link-copy term-stream" data-step="${idx + 4}" data-link-id="${esc(link.id)}" data-copy-text="${esc(copyValue)}" title="${esc(copyTitle)}" aria-label="${esc(copyTitle)}">${innerHtml}
+      </button>
+    `;
+    }
+
+    const href = link.href || '#';
+    const isExternal = /^https?:\/\//i.test(href);
+    const attrs = isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
+    return `
+      <a class="term-link term-stream" data-step="${idx + 4}" href="${esc(href)}"${attrs} data-link-id="${esc(link.id)}">${innerHtml}
       </a>
     `;
   }).join('');
@@ -232,6 +281,35 @@ export function mountProfileUi(opts = {}) {
   let bootDone = false;
   /** @type {number[]} */
   const timers = [];
+  /** @type {Map<HTMLElement, number>} */
+  const copyResetTimers = new Map();
+
+  for (const btn of host.querySelectorAll('.term-link-copy')) {
+    const copyBtn = /** @type {HTMLButtonElement} */ (btn);
+    copyBtn.addEventListener('click', async () => {
+      const value = copyBtn.dataset.copyText || '';
+      if (!value) return;
+      const badge = copyBtn.querySelector('.term-link-badge');
+      const ok = await copyToClipboard(value);
+      const prevTimer = copyResetTimers.get(copyBtn);
+      if (prevTimer) window.clearTimeout(prevTimer);
+
+      copyBtn.classList.toggle('is-copied', ok);
+      copyBtn.classList.toggle('is-copy-failed', !ok);
+      if (badge) {
+        badge.textContent = ok
+          ? (labels.copiedBadge || '[copied!]')
+          : (labels.copyFailedBadge || '[failed]');
+      }
+
+      const resetId = window.setTimeout(() => {
+        copyBtn.classList.remove('is-copied', 'is-copy-failed');
+        if (badge) badge.textContent = labels.copyBadge || '[copy]';
+        copyResetTimers.delete(copyBtn);
+      }, 1600);
+      copyResetTimers.set(copyBtn, resetId);
+    });
+  }
 
   function finishBootNow() {
     if (bootDone) return;
@@ -304,6 +382,8 @@ export function mountProfileUi(opts = {}) {
     finishBoot: finishBootNow,
     dispose: () => {
       for (const id of timers) window.clearTimeout(id);
+      for (const id of copyResetTimers.values()) window.clearTimeout(id);
+      copyResetTimers.clear();
       if (clockInterval) window.clearInterval(clockInterval);
     },
   };

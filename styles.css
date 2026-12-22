@@ -411,11 +411,16 @@ body.no-hud #profile-overlay {
 .term-link {
   align-items: center;
   gap: 8px;
+  width: 100%;
   min-height: 32px;
   padding: 4px 7px;
+  font: inherit;
+  text-align: left;
   text-decoration: none;
   color: var(--ui-text);
+  background: transparent;
   border: 2px solid transparent;
+  cursor: pointer;
   outline: none;
 }
 
@@ -473,6 +478,37 @@ body.no-hud #profile-overlay {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.term-link-badge {
+  flex: none;
+  font-size: 11px;
+  color: var(--ansi-dim);
+  white-space: nowrap;
+}
+
+.term-link-copy:hover .term-link-badge,
+.term-link-copy:focus-visible .term-link-badge {
+  color: var(--ansi-cyan);
+}
+
+.term-link-copy.is-copied {
+  background: rgba(106, 232, 156, 0.14);
+  border-color: var(--ansi-green);
+}
+
+.term-link-copy.is-copied .term-link-badge {
+  color: var(--ansi-green);
+  font-weight: 700;
+}
+
+.term-link-copy.is-copy-failed {
+  border-color: var(--ansi-red);
+}
+
+.term-link-copy.is-copy-failed .term-link-badge {
+  color: var(--ansi-red);
+  font-weight: 700;
 }
 
 /* Closing idle prompt + blinking block cursor */
@@ -591,6 +627,9 @@ body.no-hud #profile-overlay {
   .term-link-arrow,
   .term-link-meta {
     display: none;
+  }
+  .term-link-badge {
+    margin-left: auto;
   }
   .term-prompt-idle {
     display: none !important;
