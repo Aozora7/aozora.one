@@ -11,6 +11,7 @@
 import { createApp, readParam } from './engine/pixelcore.js';
 import { createCityScene } from './src/scene.js';
 import { applyMoodCss } from './src/moods.js';
+import { mountProfileUi } from './src/ui.js';
 
 /**
  * Compute crisp whole-number CSS pixel scale and internal [W, H] for the current viewport.
@@ -25,13 +26,13 @@ function computeViewportResolution() {
     if (m) return { W: Number(m[1]), H: Number(m[2]), scale: 0, explicit: true };
   }
 
-  // Headless pixelcore verification runs (paused=1 or nohud=1 without explicit size) use canonical 480x270
+  // Headless pixelcore verification runs (without explicit size) use canonical 480x270
   if (params.has('paused') || params.has('nohud') || params.has('t') || params.has('view')) {
     return { W: 480, H: 270, scale: 0, explicit: true };
   }
 
-  const vw = Math.max(320, window.innerWidth);
-  const vh = Math.max(320, window.innerHeight);
+  const vw = Math.max(320, window.innerWidth || 960);
+  const vh = Math.max(320, window.innerHeight || 540);
   const shortSide = Math.min(vw, vh);
 
   // Target ~230-300 art px on the short side for crisp retro pixel density matching our references
@@ -39,7 +40,6 @@ function computeViewportResolution() {
   let W = Math.ceil(vw / scale);
   let H = Math.ceil(vh / scale);
 
-  // Keep internal bounds reasonable for WebGL2 performance & visual framing
   while ((W > 740 || H > 460) && scale < 8) {
     scale++;
     W = Math.ceil(vw / scale);
@@ -51,7 +51,6 @@ function computeViewportResolution() {
     H = Math.ceil(vh / scale);
   }
 
-  // Even dimensions keep video encoders and integer splits tidy
   W = W + (W % 2);
   H = H + (H % 2);
   return { W, H, scale, explicit: false };
@@ -70,6 +69,8 @@ function syncCanvasPresentation(dims) {
   if (!dims.explicit && dims.scale > 0) {
     const cssW = dims.W * dims.scale;
     const cssH = dims.H * dims.scale;
+    canvas.width = dims.W;
+    canvas.height = dims.H;
     canvas.style.width = `${cssW}px`;
     canvas.style.height = `${cssH}px`;
     document.documentElement?.style?.setProperty?.('--px', `${dims.scale}px`);
@@ -98,6 +99,7 @@ async function mountApp(dims) {
     interactive: allowParallax && !dims.explicit,
   });
   applyMoodCss(built.mood);
+  mountProfileUi();
 
   /** @param {any} app */
   const wrappedScene = (app) => {
@@ -114,17 +116,11 @@ async function mountApp(dims) {
     rendererOptions: {
       depth: built.stack.depth,
       quality: 'low',
-      ...(dims.explicit ? {} : { autoResize: false }),
+      ...(dims.explicit ? {} : { autoResize: false, scale: 1 }),
     },
     scenes: { main: wrappedScene },
     initial: 'main',
   });
-
-  if (!dims.explicit && dims.scale > 0) {
-    // Match exact integer backing buffer so browser CSS nearest-neighbor upscaling stays razor sharp
-    canvas.width = dims.W;
-    canvas.height = dims.H;
-  }
 
   currentApp.start();
 }

@@ -1,0 +1,402 @@
+/*
+ * Pixel-art Carrd-style profile page styles.
+ * Syncs color tokens from src/moods.js (--ui-*) and pixel step size from main.js (--px).
+ */
+
+:root {
+  --px: 3px;
+  --u: clamp(2px, var(--px), 3px);
+  --ui-bg: rgba(16, 28, 46, 0.93);
+  --ui-bg-solid: #142238;
+  --ui-panel-inner: #1c314e;
+  --ui-border-outer: #0c1524;
+  --ui-border-hi: #86c6f4;
+  --ui-border-lo: #2b4d78;
+  --ui-text: #f2f7fc;
+  --ui-text-muted: #a8cbe8;
+  --ui-accent: #4ea8f0;
+  --ui-accent-hi: #a4dcff;
+  --ui-accent-warm: #f06854;
+  --ui-btn-bg: #1b304e;
+  --ui-btn-hover: #264670;
+  --ui-btn-press: #132238;
+  --ui-shadow: rgba(8, 16, 30, 0.55);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #144696;
+  color: var(--ui-text);
+  font-family: "Silkscreen", "Press Start 2P", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Full-bleed integer-scaled pixel canvas container */
+#canvas-wrap {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #144696;
+  z-index: 0;
+}
+
+#view {
+  display: block;
+  outline: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+#err {
+  position: fixed;
+  left: 10px;
+  bottom: 10px;
+  margin: 0;
+  color: #ff8c82;
+  background: rgba(12, 20, 34, 0.9);
+  padding: 4px 8px;
+  font: 12px/1.4 monospace;
+  white-space: pre-wrap;
+  z-index: 20;
+}
+
+#err:empty {
+  display: none;
+}
+
+body.no-hud #profile-overlay {
+  display: none;
+}
+
+/* Profile card overlay positioned cleanly in the open sky zone above the skyline */
+#profile-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: clamp(18px, 6.5vh, 64px) 16px clamp(16px, 4vh, 32px);
+  pointer-events: none;
+  overflow-y: auto;
+}
+
+/* Pixel-stepped notched window frame (matches pixelcore window panel style) */
+.px-card {
+  pointer-events: auto;
+  width: min(352px, 100%);
+  background: var(--ui-bg);
+  border: var(--u) solid var(--ui-border-outer);
+  box-shadow:
+    inset 0 var(--u) 0 0 var(--ui-border-hi),
+    inset var(--u) 0 0 0 var(--ui-border-hi),
+    inset 0 calc(var(--u) * -1) 0 0 var(--ui-border-lo),
+    inset calc(var(--u) * -1) 0 0 0 var(--ui-border-lo),
+    calc(var(--u) * 2) calc(var(--u) * 2) 0 0 var(--ui-shadow);
+  clip-path: polygon(
+    var(--u) 0,
+    calc(100% - var(--u)) 0,
+    100% var(--u),
+    100% calc(100% - var(--u)),
+    calc(100% - var(--u)) 100%,
+    var(--u) 100%,
+    0 calc(100% - var(--u)),
+    0 var(--u)
+  );
+}
+
+/* Retro pixel titlebar strip */
+.px-card-chrome {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--ui-bg-solid);
+  border-bottom: var(--u) solid var(--ui-border-outer);
+  box-shadow: inset 0 calc(var(--u) * -1) 0 0 var(--ui-border-lo);
+}
+
+.px-dot {
+  width: calc(var(--u) * 2.5);
+  height: calc(var(--u) * 2.5);
+  flex: none;
+}
+
+.px-dot-a {
+  background: var(--ui-accent-warm);
+}
+
+.px-dot-b {
+  background: var(--ui-accent);
+}
+
+.px-chrome-title {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--ui-text-muted);
+  text-transform: uppercase;
+}
+
+.px-card-body {
+  padding: 14px 14px 12px;
+}
+
+.px-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.px-avatar-frame {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: var(--u);
+  background: var(--ui-bg-solid);
+  border: var(--u) solid var(--ui-border-outer);
+  box-shadow:
+    inset 0 var(--u) 0 0 var(--ui-border-lo),
+    inset 0 calc(var(--u) * -1) 0 0 var(--ui-border-hi);
+}
+
+.px-emblem {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.px-identity {
+  min-width: 0;
+}
+
+.px-name {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  color: var(--ui-text);
+  text-shadow: 2px 2px 0 var(--ui-border-outer);
+}
+
+.px-handle {
+  margin: 3px 0 0;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ui-accent-hi);
+}
+
+.px-bio {
+  margin: 10px 0 0;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ui-text-muted);
+}
+
+.px-divider {
+  height: var(--u);
+  margin: 12px 0;
+  background: var(--ui-border-lo);
+  box-shadow: 0 var(--u) 0 0 var(--ui-border-outer);
+}
+
+/* Link button stack */
+.px-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.px-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 8px 10px;
+  text-decoration: none;
+  color: var(--ui-text);
+  background: var(--ui-btn-bg);
+  border: var(--u) solid var(--ui-border-outer);
+  box-shadow:
+    inset 0 var(--u) 0 0 var(--ui-border-lo),
+    inset var(--u) 0 0 0 var(--ui-border-lo),
+    inset 0 calc(var(--u) * -1) 0 0 var(--ui-bg-solid),
+    inset calc(var(--u) * -1) 0 0 0 var(--ui-bg-solid);
+  transition: background-color 60ms steps(2), transform 40ms steps(1);
+  outline: none;
+}
+
+.px-btn:hover,
+.px-btn:focus-visible {
+  background: var(--ui-btn-hover);
+  border-color: var(--ui-accent-hi);
+  box-shadow:
+    inset 0 var(--u) 0 0 var(--ui-accent-hi),
+    inset var(--u) 0 0 0 var(--ui-accent),
+    inset 0 calc(var(--u) * -1) 0 0 var(--ui-border-outer),
+    inset calc(var(--u) * -1) 0 0 0 var(--ui-border-outer);
+}
+
+.px-btn:active {
+  background: var(--ui-btn-press);
+  transform: translateY(var(--u));
+  box-shadow:
+    inset 0 var(--u) 0 0 var(--ui-border-outer),
+    inset var(--u) 0 0 0 var(--ui-border-outer);
+}
+
+.px-btn-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  color: var(--ui-accent-hi);
+}
+
+.px-icon {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+.px-btn-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.px-btn-label {
+  font-size: 12px;
+  line-height: 1.25;
+  letter-spacing: 0.04em;
+  color: var(--ui-text);
+}
+
+.px-btn-meta {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--ui-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.px-btn-arrow {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--ui-text-muted);
+  transition: transform 60ms steps(2), color 60ms steps(2);
+}
+
+.px-chevron {
+  width: 9px;
+  height: 12px;
+  fill: currentColor;
+}
+
+.px-btn:hover .px-btn-arrow,
+.px-btn:focus-visible .px-btn-arrow {
+  color: var(--ui-accent-hi);
+  transform: translateX(var(--u));
+}
+
+.px-footer {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--ui-text-muted);
+  opacity: 0.78;
+}
+
+/* Portrait phones & tall narrow viewports: float comfortably in the expanded upper sky */
+@media (max-aspect-ratio: 4/5) {
+  #profile-overlay {
+    padding-top: clamp(28px, 10vh, 88px);
+  }
+  .px-card {
+    width: min(336px, calc(100vw - 28px));
+  }
+}
+
+/* Ultrawide monitors: slightly calmer top offset so the skyline & train stay fully visible */
+@media (min-aspect-ratio: 2/1) and (min-height: 520px) {
+  #profile-overlay {
+    padding-top: clamp(16px, 5vh, 46px);
+  }
+  .px-card {
+    width: 344px;
+  }
+}
+
+/* Compact landscape viewports (e.g. mobile phones rotated sideways): 2-column button grid */
+@media (max-height: 480px) {
+  #profile-overlay {
+    padding: 10px 14px;
+  }
+  .px-card {
+    width: min(500px, calc(100vw - 28px));
+  }
+  .px-card-chrome {
+    padding: 4px 8px;
+  }
+  .px-card-body {
+    padding: 10px 12px 8px;
+  }
+  .px-avatar-frame {
+    width: 36px;
+    height: 36px;
+  }
+  .px-name {
+    font-size: 16px;
+  }
+  .px-bio {
+    margin-top: 6px;
+    font-size: 12px;
+  }
+  .px-divider {
+    margin: 8px 0;
+  }
+  .px-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .px-btn {
+    min-height: 36px;
+    padding: 6px 8px;
+  }
+  .px-btn-meta {
+    display: none;
+  }
+  .px-footer {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .px-btn,
+  .px-btn-arrow {
+    transition: none;
+  }
+}

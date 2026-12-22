@@ -70,7 +70,7 @@ export const MOODS = {
       signalEmis: 110,
     },
     ui: {
-      bg: 'rgba(16, 28, 46, 0.86)',
+      bg: 'rgba(16, 28, 46, 0.93)',
       bgSolid: '#142238',
       panelInner: '#1c314e',
       borderOuter: '#0c1524',
