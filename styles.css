@@ -515,7 +515,7 @@ body.no-hud #profile-overlay {
 @media (max-aspect-ratio: 4/5), (max-width: 720px) {
   .term-stage {
     align-items: center;
-    padding: clamp(20px, 8vh, 72px) 12px 14px;
+    padding: clamp(20px, 8vh, 140px) 12px 14px;
   }
   .term-body {
     padding: 11px 12px 12px;
@@ -526,6 +526,20 @@ body.no-hud #profile-overlay {
   }
   .term-link-label {
     min-width: 58px;
+  }
+}
+
+/* Tall desktop portrait displays (e.g. 1440x2560): comfortable upper-middle placement & desktop font size */
+@media (max-aspect-ratio: 4/5) and (min-width: 900px) {
+  .term-stage {
+    padding-top: clamp(96px, 16vh, 320px);
+  }
+  .term-win {
+    width: min(500px, 100%);
+  }
+  .term-body {
+    padding: 14px 16px 15px;
+    font-size: 14px;
   }
 }
 

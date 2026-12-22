@@ -53,6 +53,26 @@ function loadImage(src) {
   });
 }
 
+/** Mix two [r,g,b] triples by t in [0,1] and return '#rrggbb'. */
+function mixRgbHex(a, b, t) {
+  const r = Math.round(a[0] + (b[0] - a[0]) * t);
+  const g = Math.round(a[1] + (b[1] - a[1]) * t);
+  const bl = Math.round(a[2] + (b[2] - a[2]) * t);
+  return `#${((r << 16) | (g << 8) | bl).toString(16).padStart(6, '0')}`;
+}
+
+/** Sample the exact top-center RGB of an image so tall portrait skies continue with zero seam. */
+function sampleTopRgb(img) {
+  const c = document.createElement('canvas');
+  c.width = 1;
+  c.height = 1;
+  const g = c.getContext('2d');
+  if (!g) return [18, 98, 158];
+  g.drawImage(img, Math.floor(img.width / 2), 0, 1, 1, 0, 0, 1, 1);
+  const d = g.getImageData(0, 0, 1, 1).data;
+  return [d[0], d[1], d[2]];
+}
+
 /**
  * Load a pre-exported mood pack (`assets/moods/<moodId>/manifest.json` + all layer PNGs).
  * @param {string} moodId
@@ -71,9 +91,13 @@ export async function loadMoodPack(moodId = 'day') {
     }),
   );
 
+  const layers = Object.fromEntries(loaded);
+  const skyTopRgb = layers.sky ? sampleTopRgb(layers.sky.img) : [18, 98, 158];
+
   return {
     manifest,
-    layers: Object.fromEntries(loaded),
+    layers,
+    skyTopRgb,
   };
 }
 
@@ -206,17 +230,67 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
       return [baseOx, baseOy];
     };
 
-    // 0. Fill zenith sky color (covers top edge if an ultra-tall viewport exceeds WORLD_H)
+    // 0. Seamless banded high-altitude sky above WORLD_H (for tall desktop portrait displays like 1440x2560!)
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = M.skyZenith || '#103c86';
-    ctx.fillRect(0, 0, W, H);
+    const topRgb = currentPack.skyTopRgb || [18, 98, 158];
+    if (baseOy > 0) {
+      // Smoothly deepen from sky.png's exact top pixel color into rich high-altitude summer azure in crisp bands
+      const deepRgb = [
+        Math.max(4, Math.round(topRgb[0] * 0.42)),
+        Math.max(12, Math.round(topRgb[1] * 0.56)),
+        Math.max(36, Math.round(topRgb[2] * 0.72)),
+      ];
+      const bands = 6;
+      const bandH = Math.ceil(baseOy / bands);
+      for (let b = 0; b < bands; b++) {
+        // b=0 at very top (deepest azure) -> b=bands-1 right above sky.png (exact match to skyTopRgb!)
+        const f = 1 - b / (bands - 1);
+        const y0 = b * bandH;
+        const h0 = Math.min(bandH + 2, baseOy - y0 + 2);
+        ctx.fillStyle = mixRgbHex(topRgb, deepRgb, f * f);
+        ctx.fillRect(0, y0, W, h0);
+        // Subtle 2 px undulating pixel seam between bands (matches pixelcore's skyGradient style)
+        if (b > 0) {
+          ctx.fillStyle = mixRgbHex(topRgb, deepRgb, Math.pow(1 - (b - 0.5) / (bands - 1), 2));
+          for (let sx = 0; sx < W; sx += 8) {
+            const dy = Math.round(Math.sin(sx * 0.025 + b * 1.7) * 2);
+            ctx.fillRect(sx, y0 + dy, 8, 2);
+          }
+        }
+      }
+      // Crisp opaque straight-line high-altitude cloud shelves matching sky.png's exact cloud palette
+      const highClouds = [
+        { x: Math.round(W * 0.20), y: Math.round(baseOy * 0.28), w: 58, h: 12 },
+        { x: Math.round(W * 0.78), y: Math.round(baseOy * 0.56), w: 72, h: 14 },
+        { x: Math.round(W * 0.32), y: Math.round(baseOy * 0.92), w: 54, h: 10 },
+        { x: Math.round(W * 0.72), y: Math.round(baseOy * 0.16), w: 40, h: 8 },
+      ];
+      for (const hc of highClouds) {
+        const cx0 = hc.x - (hc.w >> 1);
+        const topW = Math.round(hc.w * 0.48) & ~1;
+        // Opaque warm sunlit cream crown -> pale aqua body -> cerulean underside ledge (zero muddy alpha!)
+        ctx.fillStyle = hex(C.cloud[6]);
+        ctx.fillRect(cx0 + Math.round(hc.w * 0.34), hc.y - 4, topW, 4);
+        ctx.fillRect(cx0 + 6, hc.y, hc.w - 10, 4);
+        ctx.fillStyle = hex(C.cloud[5]);
+        ctx.fillRect(cx0 + 2, hc.y + 4, hc.w - 4, 2);
+        ctx.fillStyle = hex(C.cloud[2]);
+        ctx.fillRect(cx0, hc.y + 6, hc.w - 2, 2);
+        ctx.fillStyle = hex(C.cloud[1]);
+        ctx.fillRect(cx0 + 4, hc.y + 8, hc.w - 10, 2);
+      }
+    } else {
+      ctx.fillStyle = mixRgbHex(topRgb, topRgb, 0);
+      ctx.fillRect(0, 0, W, H);
+    }
 
-    // 1. SKY + gliding distant bird flock + slow sunlit high cirrus streaks
+    // 1. SKY + gliding distant bird flock + slow sunlit straight-line pufflets
     drawLayer('sky');
     const skySpan = W + 160;
     const birdU = cycle(t + 1.5, T, 1);
     const flockX = Math.round(-60 + birdU * skySpan);
-    const flockY = Math.round(Math.max(18, H * 0.16));
+    // Anchor birds cleanly above the skyline (instead of stuck at the ceiling on tall portrait monitors!)
+    const flockY = Math.round(Math.max(20, Math.min(H - 220, baseOy + WORLD_H - 240)));
     const wingUp = Math.floor(cycle(t, T, 24) * 2) === 0;
     const birdOffsets = [[0, 0], [-9, 3], [-17, -3], [-24, 5], [-31, 1]];
     for (let i = 0; i < birdOffsets.length; i++) {
@@ -231,10 +305,11 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
       ctx.fillRect(wx - 2, wy - (wingUp ? 1 : 0), 2, 1);
       ctx.fillRect(wx + 2, wy - (wingUp ? 1 : 0), 2, 1);
     }
+    const puffBaseY = Math.max(18, baseOy > 30 ? Math.round(baseOy * 0.55) : 18);
     for (let i = 0; i < 3; i++) {
       const cu = cycle(t + i * (T / 3), T, 1);
       const wx = Math.round(-70 + cu * (W + 150));
-      const wy = Math.round(18 + i * 16);
+      const wy = Math.round(puffBaseY + i * (baseOy > 30 ? 44 : 16));
       const cw = 18 + (i % 2) * 8;
       // Chunky sunlit cream-over-aqua drifting pufflets matching the sky cloud style
       ctx.globalAlpha = 0.72;
