@@ -15,7 +15,7 @@ import {
   setFrame, bakeScene, layerStack, registerPalette, rampFrom, makeRng, valueNoise,
   shapeRect, shapePoly, shapeEdge, formPlane, formRound, formBevel, formRelief,
   patternOf, paintSurface, skyGradient, cloudField, Plate, bakeRim, bakeOcclusion,
-  castKeyShade, createWind, createLife, createField, createWarp,
+  castKeyShade, createWind, createLife, createField, createWarp, STEP,
   Z, OCC_CAST, makeStyle, hexToLinear, cycle, pulse, loopParticles, loopWind,
   withUrlEnv,
 } from '../engine/pixelcore.js';
@@ -115,14 +115,14 @@ function paintTower(pb, o) {
         pb.rect(frontX + 2, wy, Math.max(2, frontW - 4), 2, ramp[Math.max(0, body - 2)]);
         pb.rect(frontX + 2, wy + 2, Math.max(2, frontW - 4), 1, ramp[Math.min(ramp.length - 1, body + 1)]);
       } else if (wScale === 'tiny') {
-        // Subtle horizontal curtain-wall floor bands on very far towers (clusters >= 2 px, never speckle)
-        if (rng() > 0.22) {
+        // Subtle horizontal curtain-wall floor bands on very far towers (2 px tall clusters, zero 1 px speckle)
+        if (rng() > 0.28) {
           const litBand = rng() < 0.16;
           pb.rect(
             frontX + 1,
             wy,
             Math.max(2, frontW - 2),
-            1,
+            2,
             litBand ? ramp[Math.min(ramp.length - 1, body + 2)] : ramp[Math.max(0, body - 1)],
           );
         }
@@ -382,7 +382,7 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         const skyH = Math.min(L.h, Math.max(120, horizonY + 18));
 
         skyGradient(L, 0, 0, L.w, L.h, skyRamp, {
-          seam: 7,
+          seam: 2,
           warp: 4,
           warpFreq: 0.005,
           curve: 1.25,
@@ -638,15 +638,15 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         const rng = ctx.fork('bg2_midcity');
         const [, baseY] = atLayer('bg2', 0, 38);
 
-        // Continuous dense belt of varied mid-rise Japanese office & residential blocks
+        // Continuous dense belt of varied mid-rise Japanese office & residential blocks (strong 9-11% depth band!)
         let cx = -14;
         let idx = 0;
         while (cx < L.w + 18) {
-          const tw = 16 + Math.floor(rng() * 18);
-          // Dip slightly lower across the center corridor so bg3/bg4 skyline & Tokyo Tower shine through!
+          const tw = 18 + Math.floor(rng() * 18);
+          // Dip gently around center so Tokyo Tower & bg3/bg4 skyline shine through cleanly
           const distFromCenter = Math.abs(cx - L.w * 0.5) / (L.w * 0.5);
-          const heightBias = Math.round(14 * Math.min(1, distFromCenter * 1.3));
-          const th = 32 + Math.floor(rng() * 34) + heightBias;
+          const heightBias = Math.round(18 * Math.min(1, distFromCenter * 1.25));
+          const th = 48 + Math.floor(rng() * 38) + heightBias;
           const rampPick = idx % 5 === 0 ? R.warmWall : idx % 2 === 0 ? R.concrete : R.glass;
           const roofPick = rng();
           const roofStyle = roofPick < 0.25 ? 'penthouse' : roofPick < 0.4 ? 'slant' : roofPick < 0.52 ? 'setback' : 'flat';
@@ -673,7 +673,7 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         }
 
         // Distant elevated monorail/commuter bridge running across bg2
-        farBridgeY = baseY - 16;
+        farBridgeY = baseY - 24;
         paintSurface(
           L,
           shapeRect(0, farBridgeY, L.w, 4),
@@ -701,13 +701,13 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         treeBoxesBg1 = [];
         steamVentsBg1 = [];
 
-        // Dense carpet of near Japanese mid-rise rooftops (finer scale than v2, richer skyline framing at left/right)
+        // Dense carpet of near Japanese mid-rise rooftops (visible ~8-10% depth band behind viaduct)
         let cx = -16;
         let idx = 0;
         while (cx < L.w + 20) {
           const tw = 24 + Math.floor(rng() * 24);
-          const edgeBoost = Math.abs(cx + tw * 0.5 - L.w * 0.5) > L.w * 0.34 ? 18 : 0;
-          const th = 30 + Math.floor(rng() * 26) + edgeBoost;
+          const edgeBoost = Math.abs(cx + tw * 0.5 - L.w * 0.5) > L.w * 0.34 ? 16 : 0;
+          const th = 36 + Math.floor(rng() * 26) + edgeBoost;
           const isWarm = idx % 3 === 1;
           const isGlass = idx % 5 === 4;
           const ramp = isWarm ? R.warmWall : isGlass ? R.glass : R.concrete;
@@ -900,18 +900,18 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
       },
     },
 
-    // 7. FOREGROUND PLANE (fore, z 0.19, parallax 1.10): Crisp dark steel safety railing + framing pole
+    // 7. FOREGROUND PLANE (fore, z 0.19, parallax 1.10): Crisp dark steel safety railing + framing beam (~10% band)
     {
       name: 'fore',
       paint(ctx) {
         const F = ctx.layers.fore;
         const z = stack.layers.find((l) => l.name === 'fore').z;
         const [, railBotY] = atLayer('fore', 0, 0);
-        const railH = 20;
+        const railH = 26;
         const topY = Math.max(0, railBotY - railH);
 
         // Lower steel beam along bottom edge (3 structured dark slate-navy tones)
-        const baseBeamY = topY + 12;
+        const baseBeamY = topY + 13;
         paintSurface(
           F,
           shapeRect(0, baseBeamY, F.w, F.h - baseBeamY),
@@ -920,7 +920,7 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           { z, origin: [0, baseBeamY] },
         );
         F.brush({ z: z - 0.002, occ: 0, nx: 0.25, ny: -0.9 });
-        F.rect(0, baseBeamY, F.w, 1, R.steel[3]);
+        F.rect(0, baseBeamY, F.w, 2, R.steel[3]);
 
         // Sleek upper + mid safety rails
         F.brush({ z: z - 0.003, occ: 0, nx: 0.2, ny: -0.85 });
@@ -928,16 +928,16 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         F.brush({ z: z - 0.002, occ: 0, nx: 0, ny: 0.5 });
         F.rect(0, topY + 2, F.w, 1, R.steel[0]);
         F.brush({ z: z - 0.002, occ: 0, nx: 0.2, ny: -0.7 });
-        F.rect(0, topY + 6, F.w, 1, R.steel[2]);
+        F.rect(0, topY + 7, F.w, 2, R.steel[2]);
 
         // Fine vertical steel pickets & periodic heavier stanchion posts
-        for (let px = 4; px < F.w; px += 8) {
-          const isPost = (px % 48 === 4);
-          const pw = isPost ? 3 : 2;
+        for (let px = 4; px < F.w; px += 9) {
+          const isPost = (px % 54 === 4);
+          const pw = isPost ? 4 : 2;
           F.brush({ z: z - 0.001, occ: 0, nx: -0.5, ny: 0 });
-          F.rect(px, topY + 1, Math.max(1, pw - 1), 12, R.steel[0]);
+          F.rect(px, topY + 1, Math.max(1, pw - 1), 13, R.steel[0]);
           F.brush({ z: z - 0.001, occ: 0, nx: 0.6, ny: -0.2 });
-          F.rect(px + pw - 1, topY + 1, 1, 12, R.steel[2]);
+          F.rect(px + pw - 1, topY + 1, 1, 13, R.steel[2]);
           if (isPost) F.rect(px - 1, topY - 1, pw + 2, 2, R.steel[3]);
         }
       },
@@ -1129,9 +1129,10 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
       const [bx, by] = birdOffsets[i];
       const bob = ((i + (wingUp ? 1 : 0)) % 2 === 0) ? 0 : 1;
       const [wx, wy] = layerToWorld('sky', flockBaseLx + bx, flockBaseLy + by + bob);
-      r.fx.rect(wx, wy, 2, 1, R.steel[2], 0.80);
-      r.fx.rect(wx - 1, wy - (wingUp ? 1 : 0), 1, 1, R.steel[3], 0.70);
-      r.fx.rect(wx + 2, wy - (wingUp ? 1 : 0), 1, 1, R.steel[3], 0.70);
+      // 2 px clusters so birds never read as lone-pixel specks
+      r.fx.rect(wx, wy, 2, 2, R.steel[2], 0.80);
+      r.fx.rect(wx - 2, wy - (wingUp ? 1 : 0), 2, 1, R.steel[3], 0.72);
+      r.fx.rect(wx + 2, wy - (wingUp ? 1 : 0), 2, 1, R.steel[3], 0.72);
     }
 
     for (let i = 0; i < 3; i++) {
@@ -1272,11 +1273,16 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         cam.y = baseCamY;
         if (life) {
           life.reset();
-          life.update(t % LOOP_T, cam);
+          const mod = ((t % LOOP_T) + LOOP_T) % LOOP_T;
+          const tt = Math.abs(mod - LOOP_T) < 1e-5 ? 0 : mod;
+          const n = Math.round(tt / STEP);
+          for (let i = 0; i < n; i++) life.update(STEP, cam);
+          life.update(0, cam);
         }
       },
       render(/** @type {any} */ r) {
-        const t = r.time;
+        const mod = ((r.time % LOOP_T) + LOOP_T) % LOOP_T;
+        const t = Math.abs(mod - LOOP_T) < 1e-5 ? 0 : mod;
         if (life) {
           life.draw(r.batch, 0, r.camera);
           life.draw(r.batch, 1);
