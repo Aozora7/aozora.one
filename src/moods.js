@@ -21,14 +21,14 @@ export const MOODS = {
     skyStops: [0x1c78ac, 0x2692c4, 0x38aed8, 0x56c8e4, 0x82dce8, 0xb8eeec, 0xe2faee],
     skyBandCount: 11,
     ramps: {
-      // Clouds: cool cerulean-teal underside -> crisp pale aqua shade -> warm sunlit cream/ivory crests
-      cloud:    rampFrom([0x5ca4bc, 0x86c8d6, 0xb8e6e8, 0xe2f4dc, 0xf6f6d2, 0xfffde6], 7),
-      // Glass towers: rich deep teal-navy shadows -> saturated ocean-blue -> bright aqua highlights
-      glass:    rampFrom([0x1c344e, 0x2c5272, 0x42789a, 0x64a2be, 0x96cce0, 0xccecf4], 7),
-      // Concrete & Japanese mint-white tiled mixed-use walls
-      concrete: rampFrom([0x283644, 0x445866, 0x6a808c, 0x98aeb4, 0xc6dad8, 0xe8f4ee], 7),
-      // Warm cream stucco & terracotta residential walls
-      warmWall: rampFrom([0x4c2e2c, 0x7c4a3e, 0xb47258, 0xdca27c, 0xf4d4ae, 0xfff0d4], 6),
+      // Clouds: crisp aqua shadow corners -> luminous warm sunlit cream-ivory across most of the cloud mass
+      cloud:    rampFrom([0x68b4c8, 0x9cd6de, 0xc8ecea, 0xedf6dc, 0xf8f6d2, 0xfffee8], 7),
+      // Glass towers: deep navy-teal shadows -> rich steel-blue bodies -> crisp sky highlights (strong contrast vs bright clouds)
+      glass:    rampFrom([0x14263c, 0x203e5c, 0x305c80, 0x4a7ea2, 0x76aec8, 0xb2dce8], 7),
+      // Concrete & Japanese mint-white tiled mixed-use walls (deeper shadows so silhouettes pop cleanly)
+      concrete: rampFrom([0x1c2836, 0x344656, 0x546a78, 0x7e969e, 0xb2c8c8, 0xdeece6], 7),
+      // Warm cream stucco & rich terracotta residential walls
+      warmWall: rampFrom([0x3c2022, 0x6a3a32, 0x9e5c48, 0xc88a68, 0xe8be96, 0xfce6c2], 6),
       // Vivid crimson/vermilion for Tokyo Tower, banners, awnings, rooftop billboards
       towerRed: rampFrom([0x5a1820, 0x9e2628, 0xdc3e36, 0xf86850], 5),
       // Bold vibrant foliage: deep teal-indigo shadow pockets -> emerald -> sunlit lime-yellow crowns
@@ -46,8 +46,8 @@ export const MOODS = {
     },
     haze: {
       preset: /** @type {const} */ ('day'),
-      color: 0xb6ecf0,
-      floor: { near: 0.08, far: 0.44 },
+      color: 0x78bed6,
+      floor: { near: 0.04, far: 0.26 },
     },
     light: {
       azimuth: 46,
@@ -55,15 +55,15 @@ export const MOODS = {
       behind: false,
       sunColor: [1.0, 0.96, 0.85],
       sunIntensity: 1.46,
-      ambientNear: [0.15, 0.19, 0.24],
-      ambientFar: [0.26, 0.34, 0.40],
-      giSky: [0.11, 0.16, 0.21],
-      fogNear: hexToLinear(0x7cc8dc),
-      fogFar: hexToLinear(0xb8ecee),
-      cloudCookie: { kind: 'cloud', contrast: 0.22, scale: 220, speed: 5, far: 0.42 },
+      ambientNear: [0.13, 0.16, 0.21],
+      ambientFar: [0.22, 0.29, 0.36],
+      giSky: [0.10, 0.14, 0.19],
+      fogNear: hexToLinear(0x529ab8),
+      fogFar: hexToLinear(0x7cc2d8),
+      cloudCookie: { kind: 'cloud', contrast: 0.22, scale: 220, speed: 5, far: 0.36 },
       litClamp: 1.0,
       bloom: { threshold: 0.96, intensity: 0.85, radius: 7, halo: 0 },
-      grade: { exposure: 1.0, contrast: 1.04, saturation: 1.12 },
+      grade: { exposure: 1.0, contrast: 1.06, saturation: 1.14 },
     },
     activity: {
       litWindowShare: 0.04,
@@ -128,11 +128,11 @@ export function buildMoodEnv(mood, stack, loopT) {
     fog: {
       near: L.fogNear,
       far: L.fogFar,
-      start: 0.56,
-      density: 0.74,
-      hue: 0.44,
-      form: 0.68,
-      keepShade: 0.55,
+      start: 0.60,
+      density: 0.56,
+      hue: 0.40,
+      form: 0.72,
+      keepShade: 0.65,
     },
     sun: {
       ...keyPatch.sun,

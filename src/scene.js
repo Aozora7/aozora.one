@@ -103,28 +103,29 @@ function paintCumulusCluster(pb, blocks, cloudRamp, seed = 1) {
       const v = fieldAt(x + 1, y + 1);
       if (v <= 0) continue;
 
-      // Sample along crisp upper-right sun axis so shading planes stay straight-edged & blocky!
-      const sunNear = fieldAt(x + 6, y - 6);
-      const sunMid  = fieldAt(x + 14, y - 12);
+      // Sample along crisp upper-right sun axis: generous luminous sunlit cream (~75% of cloud)
+      // with compact pale-aqua / cerulean shadow steps tucked cleanly on lower-left ledges!
+      const sunNear = fieldAt(x + 8, y - 8);
+      const sunFar  = fieldAt(x + 22, y - 18);
       const shade   = fieldAt(x - 4, y + 6);
       const deepSh  = fieldAt(x - 10, y + 10);
 
       let tone;
-      if (sunNear <= 0.04 || (sunMid <= 0.02 && shade > 0.06)) {
-        // Bold warm sunlit cream-ivory block face
-        tone = cloudRamp[6];
-      } else if (sunMid <= 0.26 && shade > 0.0) {
-        // Warm pale sunlit cream mid-plane
-        tone = cloudRamp[4];
-      } else if (shade <= 0.02) {
-        // Crisp cool cerulean-teal underside ledge
-        tone = cloudRamp[0];
-      } else if (deepSh <= 0.14) {
-        // Crisp aqua lower-left shadow plane
+      if (shade <= 0.02) {
+        // Crisp cool cerulean-teal underside ledge (thin grounded shadow line)
         tone = cloudRamp[1];
-      } else {
-        // Clean luminous pale aqua body
+      } else if (deepSh <= 0.10 && sunNear > 0.16) {
+        // Compact pale-aqua lower-left shadow block
         tone = cloudRamp[2];
+      } else if (sunNear <= 0.16 || sunFar <= 0.18) {
+        // Generous luminous sunlit warm cream-ivory volume (bright backdrop for dark building silhouettes!)
+        tone = cloudRamp[6];
+      } else if (sunFar <= 0.42) {
+        // Warm pale sunlit cream mid-plane
+        tone = cloudRamp[5];
+      } else {
+        // Inner warm-mint cloud body (still brighter & warmer than distant skyscrapers!)
+        tone = cloudRamp[3];
       }
       pb.rect(x, y, 2, 2, tone);
     }
@@ -872,7 +873,7 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         L.rect(0, baseY + 18, L.w, L.h - (baseY + 18), R.glass[2]);
 
         castKeyShade(L, { dir: ENV.sun.dir, maxDist: 22, soft: 4 });
-        bakeRim(L, { dir: ENV.sun.dir, color: 0xf4fce8, plane: true, width: 1, flank: 3, amount: 0.45, minThick: 6 });
+        bakeRim(L, { dir: ENV.sun.dir, color: 0xfffce4, plane: true, width: 1, flank: 2, amount: 0.32, minThick: 6 });
       },
     },
 
@@ -975,7 +976,7 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         L.rect(0, baseY + 20, L.w, L.h - (baseY + 20), R.steel[1]);
 
         castKeyShade(L, { dir: ENV.sun.dir, maxDist: 28, soft: 4 });
-        bakeRim(L, { dir: ENV.sun.dir, color: 0xfffce4, plane: true, width: 1, flank: 5, amount: 0.55, minThick: 7 });
+        bakeRim(L, { dir: ENV.sun.dir, color: 0xfffce4, plane: true, width: 1, flank: 3, amount: 0.40, minThick: 7 });
       },
     },
 
