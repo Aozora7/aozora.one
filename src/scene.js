@@ -378,48 +378,31 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           glow: { x: L.w * 0.78, y: Math.max(24, horizonY - 170), r: Math.max(110, skyH * 0.62), steps: 2 },
         });
 
-        // Sculpted summer cumulus cloud banks using pixelcore's Plate + cloudField
+        // Sculpted summer cumulus cloud banks across the full sky width (zero vertical clipping!)
         const P = new Plate(L.w, L.h);
         const lightToward = [0.85, -0.65]; // pointing toward upper-right sun
 
-        // Towering billowing cumulus on left & right (keeping upper-center slightly calmer for the profile card!)
+        // Dramatic billowing upper-mid cumulus towers spanning continuously across the sky
         cloudField(P, {
-          top: Math.max(4, horizonY - 210),
-          bottom: Math.min(L.h - 4, horizonY - 12),
-          x0: 0,
-          x1: Math.round(L.w * 0.44),
+          top: Math.max(8, horizonY - 205),
+          bottom: Math.min(L.h - 4, horizonY - 8),
+          cover: 0.45,
+          cell: [82, 46],
+          light: lightToward,
+          belly: 6,
+          soft: 0.64,
+          tones: { shade: 1, body: 2, lit: 3, rim: 4 },
+          seed: seed + 109,
+        });
+        // Softer lower horizon cumulus shelf glowing near the skyline
+        cloudField(P, {
+          top: Math.max(12, horizonY - 96),
+          bottom: Math.min(L.h - 4, horizonY + 10),
           cover: 0.48,
-          cell: [64, 34],
-          light: lightToward,
-          belly: 5,
-          soft: 0.55,
-          tones: { shade: 1, body: 2, lit: 3, rim: 4 },
-          seed: seed + 31,
-        });
-        cloudField(P, {
-          top: Math.max(2, horizonY - 225),
-          bottom: Math.min(L.h - 4, horizonY - 18),
-          x0: Math.round(L.w * 0.54),
-          x1: L.w,
-          cover: 0.52,
-          cell: [70, 38],
-          light: lightToward,
-          belly: 5,
-          soft: 0.52,
-          tones: { shade: 1, body: 2, lit: 3, rim: 4 },
-          seed: seed + 47,
-        });
-        // Softer lower horizon cloud bank spanning across the distance
-        cloudField(P, {
-          top: Math.max(10, horizonY - 92),
-          bottom: Math.min(L.h - 4, horizonY + 8),
-          x0: 0,
-          x1: L.w,
-          cover: 0.44,
-          cell: [86, 22],
+          cell: [96, 26],
           light: lightToward,
           belly: 4,
-          soft: 0.65,
+          soft: 0.62,
           tones: { shade: 1, body: 2, lit: 3, rim: 4 },
           seed: seed + 61,
         });
@@ -480,8 +463,12 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
 
         // Signature Tokyo-Tower-inspired red-and-white lattice spire at dx = +78 (visible on desktop & portrait!)
         const [spireX, spireBaseY] = atLayer('bg3', 78, 52);
-        const [tipX, tipY] = paintTokyoSpire(L, spireX, spireBaseY + 22, 142, z - 0.008, R);
+        const [tipX, tipY] = paintTokyoSpire(L, spireX, spireBaseY + 26, 148, z - 0.008, R);
         beaconsBg3.push({ x: tipX, y: tipY - 1, phase: 0, freq: 6 });
+
+        // Solid city ground foundation below horizon so sky never peeks under the viaduct
+        L.brush({ z: z + 0.015, occ: 0, nx: 0, ny: 0.2 });
+        L.rect(0, baseY + 18, L.w, L.h - (baseY + 18), R.glass[1]);
 
         castKeyShade(L, { dir: ENV.sun.dir, maxDist: 28, soft: 4 });
         bakeRim(L, { dir: ENV.sun.dir, color: 0xe6f2ff, plane: true, width: 1, flank: 4, amount: 0.45, minThick: 6 });
@@ -550,6 +537,14 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           }
         });
 
+        // Subtle rooftop construction crane silhouette on the right-mid tower (Tokyo skyline hallmark)
+        const [craneX] = atLayer('bg2', 172, 0);
+        const craneBaseY = baseY + 28 - 148;
+        L.brush({ z: z - 0.005, occ: 0, nx: 0.4, ny: -0.4 });
+        L.rect(craneX + 4, craneBaseY - 18, 2, 18, R.steel[2]);
+        L.line(craneX - 8, craneBaseY - 14, craneX + 24, craneBaseY - 22, R.steel[3], 1);
+        L.line(craneX + 5, craneBaseY - 18, craneX + 22, craneBaseY - 21, R.steel[2], 1);
+
         // Distant elevated highway/monorail beam across bg2 for subtle mid-plane commuter motion
         farBridgeY = baseY - 22;
         paintSurface(
@@ -559,6 +554,10 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           { ramp: R.concrete, body: 3, occ: 0 },
           { z: z - 0.012 },
         );
+
+        // Shaded lower city base below viaduct level
+        L.brush({ z: z + 0.014, occ: 0, nx: 0, ny: 0.25 });
+        L.rect(0, baseY + 24, L.w, L.h - (baseY + 24), R.steel[1]);
 
         castKeyShade(L, { dir: ENV.sun.dir, maxDist: 36, soft: 5 });
         bakeRim(L, { dir: ENV.sun.dir, color: 0xfff4dc, plane: true, width: 2, flank: 6, amount: 0.55, minThick: 8 });
@@ -617,32 +616,44 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           }
         });
 
-        // Lush emerald Tokyo park / street-tree canopy pockets along lower bg1 (swayed by wind!)
-        const treeDxs = [-244, -126, -68, 2, 72, 142, 204, 270];
-        treeDxs.forEach((tdx, i) => {
-          const [tx] = atLayer('bg1', tdx, 0);
-          const tw = 28 + (i % 3) * 8;
-          const th = 16 + (i % 2) * 5;
+        // Organic emerald Tokyo park / street-tree canopy pockets (varied clusters with architectural gaps)
+        const treeSpecs = [
+          { dx: -252, w: 38, h: 24 },
+          { dx: -146, w: 28, h: 18 },
+          { dx: -66,  w: 44, h: 28 },
+          { dx: 12,   w: 24, h: 16 },
+          { dx: 76,   w: 36, h: 23 },
+          { dx: 158,  w: 42, h: 26 },
+          { dx: 266,  w: 32, h: 20 },
+        ];
+        treeSpecs.forEach((ts, i) => {
+          const [tx] = atLayer('bg1', ts.dx, 0);
+          const tw = ts.w;
+          const th = ts.h;
           const x0 = tx - (tw >> 1);
-          const y0 = baseY + 8 - th;
-          const crown = shapeEdge(shapeRect(x0, y0, tw, th), { kind: 'scallop', amp: 4, cell: 7, seed: seed + 900 + i });
+          const y0 = baseY - 19 - th;
+          const crown = shapeEdge(shapeRect(x0, y0, tw, th), { kind: 'scallop', amp: 5, cell: 8, seed: seed + 900 + i * 7 });
           paintSurface(
             L,
             crown,
             formRelief({ shape: crown, round: 6, bulge: 4, bumps: [[0.08, 3], [0.18, 1.5]], seed: seed + 910 + i }),
             {
               ramp: R.foliage,
-              body: 2,
+              body: 3,
               pattern: patternOf('clumps', { cell: 6, seed: seed + 920 + i }),
               detail: 0.85,
               occ: 0,
             },
-            { z: z - 0.012, origin: [x0, y0] },
+            { z: z - 0.016, origin: [x0, y0] },
           );
           if (x0 >= 2 && x0 + tw < L.w - 2 && y0 >= 2 && y0 + th < L.h - 2) {
             treeBoxesBg1.push({ x: x0, y: y0, w: tw, h: th });
           }
         });
+
+        // Deep shaded street foundation below viaduct level so no sky gap ever shows behind fore railing
+        L.brush({ z: z + 0.016, occ: 0, nx: 0, ny: 0.3 });
+        L.rect(0, baseY + 20, L.w, L.h - (baseY + 20), R.steel[0]);
 
         castKeyShade(L, { dir: ENV.sun.dir, maxDist: 40, soft: 5 });
         bakeRim(L, { dir: ENV.sun.dir, color: 0xfff6e2, plane: true, width: 2, flank: 7, amount: 0.6, minThick: 8 });
@@ -677,8 +688,9 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         P.rect(0, RAIL_Y, P.w, 2, R.steel[2]);
         P.rect(0, RAIL_Y - 1, P.w, 1, R.steel[4]);
 
-        // 5c. Main concrete viaduct deck & fascia girder (Z.SURFACE, occ: 255 slab!)
-        const deckH = VIADUCT_BOT - VIADUCT_TOP;
+        // 5c. Main concrete viaduct deck & recessed structural girder fascia (Z.SURFACE, occ: 255 slab!)
+        const deckH = 19;
+        const deckBot = VIADUCT_TOP + 2 + deckH;
         const deckRect = shapeRect(0, VIADUCT_TOP + 2, P.w, deckH);
         paintSurface(
           P,
@@ -703,31 +715,39 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           { z: Z.FRONT + 0.04, origin: [0, VIADUCT_TOP] },
         );
 
-        // Recessed shadow groove & steel girder ribs along the viaduct side
-        P.brush({ z: Z.SURFACE - 0.004, occ: 255, nx: 0, ny: 0.65 });
-        P.rect(0, VIADUCT_TOP + 10, P.w, 3, R.concrete[1]);
-        P.brush({ z: Z.SURFACE - 0.006, occ: 255, nx: 0.4, ny: -0.3 });
-        for (let gx = 8; gx < P.w; gx += 28) {
-          P.rect(gx, VIADUCT_TOP + 6, 3, deckH - 8, R.concrete[2]);
+        // Deep cast-shadow soffit ledge beneath the cantilevered deck lip
+        P.brush({ z: Z.SURFACE - 0.005, occ: 255, nx: 0, ny: 0.85 });
+        P.rect(0, VIADUCT_TOP + 5, P.w, 3, R.concrete[1]);
+        // Steel I-beam underside flange & recessed girder ribs with sunlit right edges
+        P.brush({ z: Z.SURFACE - 0.006, occ: 255, nx: 0, ny: 0.75 });
+        P.rect(0, deckBot - 3, P.w, 3, R.steel[1]);
+        for (let gx = 10; gx < P.w; gx += 32) {
+          P.brush({ z: Z.SURFACE - 0.007, occ: 255, nx: -0.5, ny: 0 });
+          P.rect(gx, VIADUCT_TOP + 8, 2, deckH - 9, R.concrete[1]);
+          P.brush({ z: Z.SURFACE - 0.007, occ: 255, nx: 0.65, ny: -0.2 });
+          P.rect(gx + 2, VIADUCT_TOP + 8, 2, deckH - 9, R.concrete[4]);
         }
 
-        // Heavy concrete viaduct support piers beneath deck (Z.PROP)
-        for (let px = 48; px < P.w; px += 128) {
-          const pierRect = shapeRect(px, VIADUCT_BOT, 22, P.h - VIADUCT_BOT);
+        // Heavy concrete viaduct support piers & shadowed steel cross-trusses beneath deck (Z.PROP)
+        for (let px = 42; px < P.w; px += 124) {
+          const pierRect = shapeRect(px, deckBot, 24, P.h - deckBot);
           paintSurface(
             P,
             pierRect,
-            formPlane({ origin: [px, VIADUCT_BOT], yaw: -18, pitch: 0 }),
+            formPlane({ origin: [px, deckBot], yaw: -18, pitch: 0 }),
             { ramp: R.concrete, body: 2, pattern: patternOf('courses', { cell: 10, seed: seed + 1040 }), occ: 0 },
-            { z: Z.PROP, origin: [px, VIADUCT_BOT] },
+            { z: Z.PROP, origin: [px, deckBot] },
           );
           paintSurface(
             P,
-            shapeRect(px, VIADUCT_BOT, 7, P.h - VIADUCT_BOT),
-            formPlane({ origin: [px, VIADUCT_BOT], yaw: 58, pitch: 0 }),
+            shapeRect(px, deckBot, 8, P.h - deckBot),
+            formPlane({ origin: [px, deckBot], yaw: 58, pitch: 0 }),
             { ramp: R.concrete, body: 1, occ: 0 },
             { z: Z.PROP + 0.002 },
           );
+          // Angled haunch bracket under deck on both sides of pier
+          P.brush({ z: Z.PROP - 0.002, occ: 0, nx: 0.3, ny: 0.5 });
+          P.rect(px - 6, deckBot, 36, 4, R.concrete[1]);
         }
 
         // 5d. Overhead steel catenary masts (Z.FRONT, in FRONT of the train so train passes behind them!)
@@ -906,10 +926,14 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         b.rect(cx + wx, winY, ww, 5, wd[0]);
         // Sunlit sky reflection band along top of tinted glass
         b.rect(cx + wx, winY, ww, 1, wd[3]);
-        // Subtle warm cabin interior glow
-        b.style(ST_TRAIN_LIT);
-        b.rect(cx + wx + 1, winY + 2, Math.max(2, ww - 2), 2, tr[3]);
-        b.style(ST_TRAIN_BODY);
+        // Subtle interior cabin glow (active mainly at dusk/night, crisp tinted reflection in bright day)
+        if (mood.activity.trainInteriorEmis > 0) {
+          b.style(ST_TRAIN_LIT);
+          b.rect(cx + wx + 1, winY + 2, Math.max(2, ww - 2), 2, tr[3]);
+          b.style(ST_TRAIN_BODY);
+        } else {
+          b.rect(cx + wx + 1, winY + 1, Math.max(2, ww - 3), 2, wd[2]);
+        }
       }
 
       // Coupling gangway between adjacent cars
@@ -1016,16 +1040,17 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
       r.fx.rect(wx + 2, wy - (wingUp ? 1 : 0), 1, 1, R.steel[3], 0.72);
     }
 
-    // Subtle slow-drifting high sunlit cloud puffs on sky plane (staggered seamless wrap)
-    for (let i = 0; i < 4; i++) {
-      const cu = cycle(t + i * (LOOP_T / 4), LOOP_T, 1);
-      const clx = Math.round(baseCamX * skyP.parallax - 48 + cu * (W + 110));
-      const cly = Math.round(baseCamY * skyP.parallax + 22 + (i % 3) * 18);
+    // Subtle slow-drifting high sunlit cirrus streaks on sky plane (tapered wisps, seamless 12 s wrap)
+    for (let i = 0; i < 3; i++) {
+      const cu = cycle(t + i * (LOOP_T / 3), LOOP_T, 1);
+      const clx = Math.round(baseCamX * skyP.parallax - 70 + cu * (W + 150));
+      const cly = Math.round(baseCamY * skyP.parallax + 14 + i * 14);
       const [wx, wy] = layerToWorld('sky', clx, cly);
-      const cw = 26 + (i % 2) * 14;
-      r.fx.rect(wx, wy, cw, 3, R.cloud[6], 0.55);
-      r.fx.rect(wx + 4, wy - 2, cw - 8, 2, R.cloud[6], 0.45);
-      r.fx.rect(wx + 2, wy + 3, cw - 4, 1, R.cloud[3], 0.35);
+      const cw = 36 + (i % 2) * 20;
+      r.fx.rect(wx, wy, cw, 1, R.cloud[6], 0.34);
+      r.fx.rect(wx + 8, wy - 1, Math.round(cw * 0.52), 2, R.cloud[6], 0.28);
+      r.fx.rect(wx + 16, wy - 2, Math.round(cw * 0.24), 1, R.cloud[6], 0.22);
+      r.fx.rect(wx + 10, wy + 1, Math.round(cw * 0.60), 1, R.cloud[4], 0.20);
     }
 
     // 2. BG3 plane: blinking red aviation beacons on Tokyo Tower tip & tall far spires

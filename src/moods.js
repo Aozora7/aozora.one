@@ -64,10 +64,10 @@ export const MOODS = {
     },
     activity: {
       litWindowShare: 0.04,
-      trainHeadlightIntensity: 0.45,
-      trainInteriorEmis: 38,
+      trainHeadlightIntensity: 0,
+      trainInteriorEmis: 0,
       beaconEmis: 118,
-      signalEmis: 112,
+      signalEmis: 110,
     },
     ui: {
       bg: 'rgba(16, 28, 46, 0.86)',
