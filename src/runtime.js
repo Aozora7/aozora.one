@@ -378,26 +378,57 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
     ctx.fillRect(farX + 23, farY, 1, 3);
     ctx.globalAlpha = 1;
 
-    // 5. BG1 (near apartments + wind-swayed emerald tree crowns + rising rooftop steam)
-    const [bg1Ox, bg1Oy] = drawLayer('bg1');
-    const bg1Layer = L.bg1;
-    // Gentle 1-2 px horizontal top-slice wind sway on emerald tree canopies (matches createWarp)
-    if (bg1Layer) {
-      for (const tb of M.treeBoxesBg1 || []) {
-        const push = Math.round(loopWind(tb.x, t, T, 1.4));
-        if (push === 0) continue;
-        const sx = tb.x - bg1Layer.trimX;
-        const sy = tb.y - bg1Layer.trimY;
-        const swayH = Math.max(4, Math.round(tb.h * 0.45));
-        if (sx >= 0 && sy >= 0 && sx + tb.w <= bg1Layer.w && sy + swayH <= bg1Layer.h) {
+    // 4b. TREES (dedicated grounded park & avenue tree layer between bg2 and bg1) + clean zero-ghost canopy wind sway
+    const treesLayer = L.trees;
+    if (treesLayer) {
+      const boxes = M.treeBoxes || [];
+      if (boxes.length) {
+        // Compute a single horizontal cut below the swaying upper canopies so trunks, lower crowns & hedges stay pinned
+        let minCutSy = treesLayer.h;
+        for (const tb of boxes) {
+          const cutSy = Math.max(0, Math.min(treesLayer.h, (tb.y - treesLayer.trimY) + Math.round(tb.h * 0.48)));
+          if (cutSy < minCutSy) minCutSy = cutSy;
+        }
+        // Stationary base (trunks, park undergrowth, lower canopies)
+        if (minCutSy < treesLayer.h) {
           ctx.drawImage(
-            bg1Layer.img,
-            sx, sy, tb.w, swayH,
-            bg1Ox + tb.x + push, bg1Oy + tb.y, tb.w, swayH,
+            treesLayer.img,
+            0, minCutSy, treesLayer.w, treesLayer.h - minCutSy,
+            baseOx + treesLayer.trimX, baseOy + treesLayer.trimY + minCutSy, treesLayer.w, treesLayer.h - minCutSy,
           );
         }
+        // Upper canopies drawn once per tree with subtle whole-pixel wind sway (no overlapping duplicate ghost!)
+        for (const tb of boxes) {
+          const sx = Math.max(0, tb.x - treesLayer.trimX);
+          const sw = Math.min(treesLayer.w - sx, tb.w);
+          const syTop = Math.max(0, tb.y - treesLayer.trimY);
+          const sh = Math.max(0, minCutSy - syTop);
+          if (sw <= 0 || sh <= 0) continue;
+          const push = Math.round(loopWind(tb.x, t, T, 1.1));
+          const midH = Math.max(2, Math.round(sh * 0.5));
+          const pushMid = Math.round(push * 0.5);
+          // Top half of upper canopy
+          ctx.drawImage(
+            treesLayer.img,
+            sx, syTop, sw, midH,
+            baseOx + treesLayer.trimX + sx + push, baseOy + treesLayer.trimY + syTop, sw, midH,
+          );
+          // Lower half of upper canopy transitioning smoothly into stationary trunk/base
+          if (sh > midH) {
+            ctx.drawImage(
+              treesLayer.img,
+              sx, syTop + midH, sw, sh - midH,
+              baseOx + treesLayer.trimX + sx + pushMid, baseOy + treesLayer.trimY + syTop + midH, sw, sh - midH,
+            );
+          }
+        }
+      } else {
+        drawLayer('trees');
       }
     }
+
+    // 5. BG1 (near mixed-use neighborhood blocks framing pocket parks + rising rooftop steam)
+    const [bg1Ox, bg1Oy] = drawLayer('bg1');
     const vents = M.steamVentsBg1 || [];
     if (vents.length) {
       ctx.fillStyle = hex(C.cloud[5]);

@@ -336,7 +336,7 @@ async function main() {
   const cdp = await openCdp(chromePath, url);
   try {
     const meta = await cdp.evalJs('window.__exportMeta()');
-    const layerIds = ['sky', 'bg4', 'bg3', 'bg2', 'bg1', 'viaduct_back', 'viaduct_front', 'train', 'fore'];
+    const layerIds = ['sky', 'bg4', 'bg3', 'bg2', 'trees', 'bg1', 'viaduct_back', 'viaduct_front', 'train', 'fore'];
     /** @type {Record<string, any>} */
     const exported = {};
     let totalBytes = 0;

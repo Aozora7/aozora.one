@@ -23,7 +23,7 @@ export const CONFIG = {
     /** Optional handle row (set to '' to hide). */
     handle: '',
     /** Optional short bio / tagline row (set to '' to hide). */
-    bio: '',
+    bio: 'terminated employment with status 0',
     /** Command typed when the terminal opens. */
     command: 'whoami',
   },

@@ -133,24 +133,36 @@ function paintCumulusCluster(pb, blocks, cloudRamp, seed = 1) {
 }
 
 /**
- * Paint a bold, high-contrast clustered Japanese urban tree:
+ * Paint a grounded, high-contrast clustered Japanese urban tree:
+ * sturdy shaded trunk rooted all the way down to `groundY` (visible beneath the elevated viaduct),
  * deep indigo-teal underside shadow pockets, rich emerald leaf bunches, and popping sunlit
- * lime-yellow upper foliage clusters with crisp jagged 2 px pixel cluster edges and trunk hints.
- * @param {any} pb @param {number} cx @param {number} baseY @param {number} w @param {number} h
- * @param {number} z @param {any} R @param {number} seed
+ * lime-yellow upper foliage clusters with crisp jagged 2 px pixel edges.
+ * @param {any} pb @param {number} cx @param {number} crownBaseY @param {number} groundY
+ * @param {number} w @param {number} h @param {number} z @param {any} R @param {number} seed
  */
-function paintClusterTree(pb, cx, baseY, w, h, z, R, seed) {
+function paintClusterTree(pb, cx, crownBaseY, groundY, w, h, z, R, seed) {
   const rng = makeRng(seed);
   const fol = R.foliage;
-  const trunkH = Math.max(4, Math.round(h * 0.28));
-  const crownBot = baseY - trunkH + 3;
-  const crownTop = baseY - h;
+  const crownBot = crownBaseY;
+  const crownTop = crownBaseY - h;
+  const trunkTop = crownBot - Math.max(4, Math.round(h * 0.22));
+  const trunkW = w >= 42 ? 5 : 4;
+  const trunkLeft = cx - (trunkW >> 1);
 
-  // Dark shaded trunk & tiny branch fork peeking underneath the crown
-  pb.brush({ z: z + 0.002, occ: 0, nx: -0.3, ny: 0 });
-  pb.rect(cx - 2, baseY - trunkH, 3, trunkH + 2, R.warmWall[0]);
-  pb.brush({ z: z + 0.002, occ: 0, nx: 0.4, ny: -0.2 });
-  pb.rect(cx + 1, baseY - trunkH, 1, trunkH + 2, R.warmWall[1]);
+  // Sturdy grounded bark trunk extending all the way from crown interior down to groundY
+  for (let ty = trunkTop; ty <= groundY; ty++) {
+    const flare = ty >= groundY - 5 ? 1 : 0;
+    const lx = trunkLeft - flare;
+    const tw = trunkW + flare * 2;
+    pb.brush({ z: z + 0.002, occ: 0, nx: -0.45, ny: 0 });
+    pb.rect(lx, ty, Math.max(2, tw - 1), 1, R.warmWall[0]);
+    pb.brush({ z: z + 0.002, occ: 0, nx: 0.45, ny: -0.2 });
+    pb.rect(lx + tw - 1, ty, 1, 1, R.warmWall[1]);
+  }
+  // Forked upper boughs reaching into the lower canopy
+  pb.brush({ z: z + 0.001, occ: 0, nx: -0.3, ny: -0.2 });
+  pb.line(cx - 1, trunkTop + 6, cx - Math.round(w * 0.16), trunkTop - 1, R.warmWall[0], 2);
+  pb.line(cx + 1, trunkTop + 5, cx + Math.round(w * 0.16), trunkTop - 2, R.warmWall[1], 1);
 
   // Build overlapping irregular leafy sub-bunches (lower/left shaded -> upper/right bright lime)
   /** @type {Array<{ x: number, y: number, rx: number, ry: number, tier: number }>} */
@@ -212,7 +224,35 @@ function paintClusterTree(pb, cx, baseY, w, h, z, R, seed) {
       } else {
         toneIdx = 4; nx = 0.55; ny = -0.65; // vivid sunlit lime-yellow leaf crest
       }
-      pb.brush({ z: z - (toneIdx >= 3 ? 0.004 : 0), occ: 0, emis: 0, nx, ny });
+      pb.brush({ z, occ: 0, emis: 0, nx, ny });
+      pb.rect(x, y, 2, 2, fol[toneIdx]);
+    }
+  }
+}
+
+/**
+ * Paint grounded park undergrowth / hedges around tree bases at street level (visible under the viaduct).
+ * @param {any} pb @param {number} cx @param {number} groundY @param {number} w @param {number} h
+ * @param {number} z @param {any} R @param {number} seed
+ */
+function paintParkShrub(pb, cx, groundY, w, h, z, R, seed) {
+  const fol = R.foliage;
+  const x0 = Math.max(0, Math.floor(cx - w * 0.55) & ~1);
+  const x1 = Math.min(pb.w - 2, Math.ceil(cx + w * 0.55));
+  const y0 = Math.max(0, Math.floor(groundY - h - 2) & ~1);
+  const y1 = Math.min(pb.h - 2, groundY);
+  for (let y = y0; y <= y1; y += 2) {
+    for (let x = x0; x <= x1; x += 2) {
+      const dx = (x + 1 - cx) / Math.max(4, w * 0.5);
+      const dy = (y + 1 - groundY) / Math.max(4, h);
+      const n = (valueNoise((x + seed) * 0.24, (y + seed) * 0.24, seed + 19) - 0.5) * 0.42;
+      const d = 1 - (dx * dx + dy * dy * 0.85) + n;
+      if (d <= 0.10) continue;
+      // Slightly cooler/shaded under the canopy & viaduct, with bright upper-right leaf highlights
+      const tier = Math.max(0, Math.min(1, (groundY - y) / Math.max(1, h)));
+      const lit = tier * 0.65 + dx * 0.25 + (valueNoise(x * 0.2, y * 0.2, seed + 7) - 0.5) * 0.3;
+      const toneIdx = lit < 0.26 ? 0 : lit < 0.52 ? 1 : lit < 0.78 ? 2 : 3;
+      pb.brush({ z: z - 0.001, occ: 0, emis: 0, nx: dx * 0.4, ny: -0.35 });
       pb.rect(x, y, 2, 2, fol[toneIdx]);
     }
   }
@@ -647,7 +687,13 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
   const { WORLD_W, WORLD_H, baseCamX, baseCamY } = metrics;
 
   const stack = layerStack({
-    planes: 4,
+    planes: [
+      { name: 'bg1',   z: 0.68 },
+      { name: 'trees', z: 0.74 },
+      { name: 'bg2',   z: 0.80 },
+      { name: 'bg3',   z: 0.86 },
+      { name: 'bg4',   z: 0.92 },
+    ],
     near: [{ name: 'fore', z: 0.19, parallax: 1.1 }],
     sky: true,
     haze: mood.haze,
@@ -680,9 +726,29 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
   /** @type {{ x: number, y: number, phase: number }[]} */
   let glintsBg3 = [];
   /** @type {{ x: number, y: number, w: number, h: number }[]} */
-  let treeBoxesBg1 = [];
+  let treeBoxes = [];
   /** @type {{ x: number, y: number }[]} */
   let steamVentsBg1 = [];
+
+  // Coordinated pocket-park / green-avenue groves sitting on the dedicated `trees` layer
+  // between `bg2` and `bg1`. `bg1` opens natural street/park clearings around these slots so
+  // tree crowns rise between buildings above the viaduct while grounded trunks & park hedges
+  // remain clearly visible beneath the railway piers!
+  const treeSpecs = [
+    { dx: -578, w: 42, h: 32, clearW: 26 },
+    { dx: -478, w: 38, h: 29, clearW: 22 },
+    { dx: -380, w: 46, h: 35, clearW: 28 },
+    { dx: -284, w: 40, h: 31, clearW: 24 },
+    { dx: -178, w: 44, h: 34, clearW: 26 },
+    { dx: -80,  w: 46, h: 36, clearW: 28 },
+    { dx: 18,   w: 38, h: 28, clearW: 22 },
+    { dx: 108,  w: 44, h: 34, clearW: 26 },
+    { dx: 204,  w: 46, h: 35, clearW: 28 },
+    { dx: 304,  w: 40, h: 30, clearW: 24 },
+    { dx: 402,  w: 44, h: 34, clearW: 26 },
+    { dx: 500,  w: 42, h: 32, clearW: 24 },
+    { dx: 590,  w: 38, h: 29, clearW: 22 },
+  ];
   /** @type {number[]} */
   let mastXs = [];
   let signalPos = [0, 0];
@@ -1111,8 +1177,46 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
       },
     },
 
+    // 4b. TREES: dedicated grounded urban park & street-tree layer between bg2 and bg1.
+    //     Full trunks and park undergrowth anchor cleanly to ground level (visible beneath the
+    //     viaduct piers), while lush lime-to-emerald crowns rise between bg1 blocks above the rail.
+    {
+      name: 'trees',
+      paint(ctx) {
+        const L = ctx.layers.trees;
+        const z = stack.planes.find((p) => p.name === 'trees').z;
+        const [, baseY] = atLayer('trees', 0, 34);
+        const groundY = Math.min(L.h - 2, baseY + 24);
+        const crownBaseY = VIADUCT_TOP + 10; // sits right at viaduct level so crowns billow above & trunks show below!
+        treeBoxes = [];
+
+        // Subtle continuous park soil/verge strip at ground level behind the viaduct piers
+        L.brush({ z: z + 0.014, occ: 0, nx: 0, ny: -0.5 });
+        L.rect(0, groundY - 3, L.w, L.h - (groundY - 3), R.foliage[0]);
+
+        treeSpecs.forEach((ts, i) => {
+          const [tx] = atLayer('trees', ts.dx, 0);
+          // Grounded park hedges flanking the trunk base (clearly visible below the viaduct deck!)
+          paintParkShrub(L, tx - Math.round(ts.w * 0.22), groundY - 1, Math.round(ts.w * 0.54), 20, z + 0.004, R, seed + 860 + i * 13);
+          paintParkShrub(L, tx + Math.round(ts.w * 0.24), groundY - 1, Math.round(ts.w * 0.50), 18, z + 0.003, R, seed + 890 + i * 19);
+
+          // Main grounded canopy tree with sturdy trunk all the way down to groundY
+          const treeCrownBase = crownBaseY - (i % 3) * 2;
+          paintClusterTree(L, tx, treeCrownBase, groundY, ts.w, ts.h, z - 0.010, R, seed + 900 + i * 17);
+
+          const x0 = tx - (ts.w >> 1) - 4;
+          const y0 = treeCrownBase - ts.h - 4;
+          if (x0 >= 2 && x0 + ts.w + 8 < L.w - 2 && y0 >= 2 && y0 + ts.h + 4 < L.h - 2) {
+            treeBoxes.push({ x: x0, y: y0, w: ts.w + 8, h: ts.h + 4 });
+          }
+        });
+
+        castKeyShade(L, { dir: ENV.sun.dir, maxDist: 24, soft: 4 });
+      },
+    },
+
     // 5. BG1: vibrant mixed-use Japanese neighborhood blocks (awnings, vertical banners, rooftop billboards,
-    //    mint-white & warm terracotta flats) + bold sunlit lime-to-emerald leafy cluster trees!
+    //    mint-white & warm terracotta flats) framing open pocket-park clearings where the `trees` layer stands!
     {
       name: 'bg1',
       paint(ctx) {
@@ -1120,7 +1224,6 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         const z = stack.planes.find((p) => p.name === 'bg1').z;
         const rng = ctx.fork('bg1_nearblocks');
         const [, baseY] = atLayer('bg1', 0, 34);
-        treeBoxesBg1 = [];
         steamVentsBg1 = [];
 
         /** @type {Array<'red'|'blue'|'green'|'gold'|null>} */
@@ -1128,87 +1231,77 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         /** @type {Array<'red'|'blue'|'gold'|null>} */
         const bbCycle = [null, 'red', null, null, 'gold', null, 'blue', null];
 
-        let cx = -16;
-        let idx = 0;
-        while (cx < L.w + 20) {
-          const tw = 26 + Math.floor(rng() * 24);
-          const edgeBoost = Math.abs(cx + tw * 0.5 - L.w * 0.5) > L.w * 0.34 ? 14 : 0;
-          const th = 36 + Math.floor(rng() * 28) + edgeBoost;
+        // Build clean mixed-use building segments in the intervals between pocket-park clearings
+        const clearings = treeSpecs
+          .map((ts) => {
+            const [cx] = atLayer('bg1', ts.dx, 0);
+            const half = ts.clearW >> 1;
+            return [cx - half, cx + half];
+          })
+          .sort((a, b) => a[0] - b[0]);
 
-          // Rich mix of Japanese building archetypes: warm stucco shop-apartments, mint-tiled flats, brick, glass
-          const arch = idx % 4;
-          const isMixed = arch === 0 || arch === 1 || arch === 2;
-          const ramp = arch === 0 ? R.warmWall : arch === 1 ? R.concrete : arch === 2 ? R.warmWall : R.glass;
-          const body = arch === 0 ? 4 : arch === 1 ? 4 : arch === 2 ? 3 : 3;
-          const awning = isMixed && idx % 2 === 0 ? (idx % 4 === 0 ? 'red' : 'gold') : null;
-          const fasciaColor = isMixed && idx % 2 === 0
-            ? (idx % 4 === 0 ? R.towerRed[2] : R.warmWall[2])
-            : (arch === 1 ? R.stripe[1] : null);
-          const railingColor = arch === 1 ? R.foliage[4] : null; // crisp lime-green Japanese balcony rail!
-
-          paintTower(L, {
-            x: cx,
-            baseY: baseY + 24,
-            w: tw,
-            h: th,
-            z: z + (idx % 2) * 0.004,
-            ramp,
-            body,
-            sideShare: 0.25,
-            pattern: arch === 1 ? 'panels' : 'courses',
-            cell: 6,
-            detail: 0.88,
-            seed: seed + 740 + idx * 23,
-            roofStyle: isMixed ? (idx % 3 === 0 ? 'mixed' : 'penthouse') : 'flat',
-            mixedUse: isMixed,
-            balcony: !isMixed,
-            tank: idx % 3 === 2,
-            awning,
-            fasciaColor,
-            railingColor,
-            banner: bannerCycle[idx % bannerCycle.length],
-            billboard: bbCycle[idx % bbCycle.length],
-            windowScale: 'med',
-            R,
-          });
-          if (idx % 4 === 1) {
-            steamVentsBg1.push({ x: cx + Math.round(tw * 0.6), y: baseY + 24 - th - 2 });
-          }
-          cx += tw - 2 + Math.floor(rng() * 7);
-          idx++;
+        /** @type {Array<[number, number]>} */
+        const intervals = [];
+        let cursor = -16;
+        for (const [c0, c1] of clearings) {
+          if (c0 - cursor >= 20) intervals.push([cursor, c0]);
+          cursor = Math.max(cursor, c1);
         }
+        if (L.w + 20 - cursor >= 20) intervals.push([cursor, L.w + 20]);
 
-        // Bold, high-contrast leafy Japanese street & park trees spanning the full 1280px panorama!
-        const treeSpecs = [
-          { dx: -584, w: 36, h: 26 },
-          { dx: -494, w: 32, h: 23 },
-          { dx: -414, w: 40, h: 28 },
-          { dx: -334, w: 34, h: 24 },
-          { dx: -252, w: 38, h: 28 },
-          { dx: -158, w: 30, h: 22 },
-          { dx: -72,  w: 42, h: 30 },
-          { dx: 18,   w: 28, h: 20 },
-          { dx: 86,   w: 38, h: 27 },
-          { dx: 174,  w: 40, h: 29 },
-          { dx: 274,  w: 34, h: 24 },
-          { dx: 356,  w: 36, h: 25 },
-          { dx: 446,  w: 40, h: 29 },
-          { dx: 534,  w: 34, h: 24 },
-          { dx: 602,  w: 32, h: 22 },
-        ];
-        treeSpecs.forEach((ts, i) => {
-          const [tx] = atLayer('bg1', ts.dx, 0);
-          const baseTreeY = baseY - 10;
-          paintClusterTree(L, tx, baseTreeY, ts.w, ts.h, z - 0.015, R, seed + 900 + i * 17);
-          const x0 = tx - (ts.w >> 1) - 2;
-          const y0 = baseTreeY - ts.h - 2;
-          if (x0 >= 2 && x0 + ts.w + 4 < L.w - 2 && y0 >= 2 && y0 + ts.h + 4 < L.h - 2) {
-            treeBoxesBg1.push({ x: x0, y: y0, w: ts.w + 4, h: ts.h });
+        let idx = 0;
+        for (const [segStart, segEnd] of intervals) {
+          let cx = segStart;
+          while (cx < segEnd - 16) {
+            const avail = segEnd - cx;
+            const wantW = 24 + Math.floor(rng() * 20);
+            const tw = avail < wantW + 18 ? avail : Math.min(wantW, avail);
+            const edgeBoost = Math.abs(cx + tw * 0.5 - L.w * 0.5) > L.w * 0.34 ? 12 : 0;
+            const th = 36 + Math.floor(rng() * 28) + edgeBoost;
+
+            // Rich mix of Japanese building archetypes: warm stucco shop-apartments, mint-tiled flats, brick, glass
+            const arch = idx % 4;
+            const isMixed = arch === 0 || arch === 1 || arch === 2;
+            const ramp = arch === 0 ? R.warmWall : arch === 1 ? R.concrete : arch === 2 ? R.warmWall : R.glass;
+            const body = arch === 0 ? 4 : arch === 1 ? 4 : arch === 2 ? 3 : 3;
+            const awning = isMixed && idx % 2 === 0 ? (idx % 4 === 0 ? 'red' : 'gold') : null;
+            const fasciaColor = isMixed && idx % 2 === 0
+              ? (idx % 4 === 0 ? R.towerRed[2] : R.warmWall[2])
+              : (arch === 1 ? R.stripe[1] : null);
+            const railingColor = arch === 1 ? R.foliage[4] : null; // crisp lime-green Japanese balcony rail!
+
+            paintTower(L, {
+              x: cx,
+              baseY: baseY + 24,
+              w: tw,
+              h: th,
+              z: z + (idx % 2) * 0.004,
+              ramp,
+              body,
+              sideShare: 0.25,
+              pattern: arch === 1 ? 'panels' : 'courses',
+              cell: 6,
+              detail: 0.88,
+              seed: seed + 740 + idx * 23,
+              roofStyle: isMixed ? (idx % 3 === 0 ? 'mixed' : 'penthouse') : 'flat',
+              mixedUse: isMixed,
+              balcony: !isMixed,
+              tank: idx % 3 === 2,
+              awning,
+              fasciaColor,
+              railingColor,
+              banner: bannerCycle[idx % bannerCycle.length],
+              billboard: bbCycle[idx % bbCycle.length],
+              windowScale: 'med',
+              R,
+            });
+            if (idx % 4 === 1) {
+              steamVentsBg1.push({ x: cx + Math.round(tw * 0.6), y: baseY + 24 - th - 2 });
+            }
+            cx += tw + 1;
+            idx++;
           }
-        });
-
-        L.brush({ z: z + 0.016, occ: 0, nx: 0, ny: 0.3 });
-        L.rect(0, baseY + 18, L.w, L.h - (baseY + 18), R.steel[0]);
+        }
 
         castKeyShade(L, { dir: ENV.sun.dir, maxDist: 36, soft: 5 });
         bakeRim(L, { dir: ENV.sun.dir, color: 0xfff8dc, plane: true, width: 2, flank: 6, amount: 0.6, minThick: 8 });
@@ -1631,14 +1724,14 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         const wind = createWind({ x: 8, gust: 12, seed, loop: LOOP_T });
         life = createLife({ wind, events: app.events, view: [W, H], seed, loop: LOOP_T, layers: stack });
         const air = life.add(createField('wind', { amp: 2 }));
-        const bg1Layer = baked.buffers.bg1;
-        const bg1Plane = stack.planes.find((p) => p.name === 'bg1');
-        if (bg1Layer) {
-          for (const tb of treeBoxesBg1) {
+        const treesLayer = baked.buffers.trees;
+        const treesPlane = stack.planes.find((p) => p.name === 'trees');
+        if (treesLayer) {
+          for (const tb of treeBoxes) {
             warps.push(life.add(createWarp({
-              layer: bg1Layer,
-              name: 'bg1',
-              plane: bg1Plane,
+              layer: treesLayer,
+              name: 'trees',
+              plane: treesPlane,
               x: tb.x,
               y: tb.y,
               w: tb.w,
@@ -1739,7 +1832,7 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           beacons,
           glintsBg3,
           steamVentsBg1,
-          treeBoxesBg1,
+          treeBoxes,
           colors: {
             signal: R.signal,
             cloud: R.cloud,
@@ -1756,7 +1849,7 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         loop: LOOP_T,
         planes: stack.planes.length,
         beacons: beacons.length,
-        trees: treeBoxesBg1.length,
+        trees: treeBoxes.length,
         life: life ? { ...life.stats } : null,
       }),
       boxes: () => [

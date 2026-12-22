@@ -220,11 +220,7 @@ export function mountProfileUi(opts = {}) {
     <div class="term-stage" id="term-stage">
       <main class="term-win" id="term-win" aria-label="${esc(labels.terminalAriaLabel)}">
         <div class="term-chrome">
-          <div class="term-chrome-dots" aria-hidden="true">
-            <span class="term-dot term-dot-a"></span>
-            <span class="term-dot term-dot-b"></span>
-            <span class="term-dot term-dot-c"></span>
-          </div>
+          <span class="term-chrome-glyph" aria-hidden="true">&gt;_</span>
           <div class="term-chrome-actions">
             <button type="button" class="term-ctrl-btn" id="term-min-btn" aria-label="${esc(labels.minimizeAriaLabel)}" title="${esc(labels.minimizeTitle)}">
               <span class="term-min-glyph" aria-hidden="true"></span>
