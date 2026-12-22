@@ -47,7 +47,7 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #103c86;
+  background: #1c78ac;
   color: var(--ui-text);
   font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
 }
@@ -59,7 +59,7 @@ body {
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: #103c86;
+  background: #1c78ac;
   z-index: 0;
 }
 

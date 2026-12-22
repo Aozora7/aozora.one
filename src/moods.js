@@ -2,9 +2,9 @@
 /**
  * Modular mood & lighting definitions.
  *
- * Designed so the bright daytime ("aozora") scene is the baseline, while making
- * it straightforward to swap or interpolate moods dynamically later (e.g. by
- * visitor local time, weather, or a UI toggle via `?mood=day`).
+ * Bright daytime ("aozora") baseline: vivid summer turquoise-cerulean sky,
+ * warm sunlit cream-over-aqua cumulus clouds, high-contrast lime-to-emerald foliage,
+ * mixed-use warm stucco / mint-tile / steel-teal architecture, and crisp crimson/gold sign accents.
  */
 import {
   rampFrom, buildPalette, paletteBudget, litRamp, mixRamps, airRamps,
@@ -13,54 +13,57 @@ import {
 
 /** @typedef {'day' | 'dusk' | 'night'} MoodId */
 
-/**
- * Core mood configurations.
- * Each mood owns:
- *  - sky: painted gradient stops (top -> horizon) + cumulus cloud ramp
- *  - ramps: architectural, foliage, train, rail, and accent ramps (all unlit mid-tone albedos)
- *  - light: key azimuth/elevation/color/intensity, fill near/far, daylight haze, cloud cookie
- *  - activity: window glow share, beacon strength, headlight intensity (ready for dusk/night)
- *  - ui: matching pixel-art card theme tokens synced to the scene palette
- */
 export const MOODS = {
   day: {
     id: /** @type {const} */ ('day'),
     label: 'Clear Day',
-    skyStops: [0x103c86, 0x164ea2, 0x1f64be, 0x2f7fd4, 0x4ca0e6, 0x76bef0, 0xacdcf6, 0xdcf0fc],
-    skyBandCount: 12,
+    // Saturated Japanese summer anime sky: rich cerulean-teal zenith -> vivid aqua -> luminous warm mint horizon
+    skyStops: [0x1c78ac, 0x2692c4, 0x38aed8, 0x56c8e4, 0x82dce8, 0xb8eeec, 0xe2faee],
+    skyBandCount: 11,
     ramps: {
-      cloud:    rampFrom([0x6e92bc, 0x94b4d8, 0xbad2ea, 0xdceaf6, 0xf2f7fc, 0xfdfeff], 7),
-      glass:    rampFrom([0x243854, 0x3a5476, 0x56769c, 0x7c9ec0, 0xa8c4dc, 0xd6e8f4], 7),
-      concrete: rampFrom([0x323a46, 0x505a68, 0x727c88, 0x98a0a8, 0xc0c4c6, 0xe4e6e4], 7),
-      warmWall: rampFrom([0x4a3836, 0x725850, 0x9a7c6e, 0xc0a290, 0xe2c8b6], 6),
-      towerRed: rampFrom([0x642220, 0xa2362e, 0xd85042, 0xf47a66], 5),
-      foliage:  rampFrom([0x1a3830, 0x2c5c46, 0x44865a, 0x6aae6e, 0x9cd088], 6),
-      steel:    rampFrom([0x101622, 0x1c2638, 0x304058, 0x4c6280, 0x728cac, 0xa0b8d0], 7),
-      train:    rampFrom([0x3c4858, 0x647284, 0x92a2b4, 0xc2d0dc, 0xe8f0f6], 6),
-      stripe:   rampFrom([0x124482, 0x1e6ec4, 0x449ee8, 0x84ccf6], 4),
-      windowDk: rampFrom([0x182436, 0x2a3e58, 0x4c6e92, 0x86b2d6], 4),
-      signal:   [0xff4a42, 0xffaa44, 0x48e88c, 0xfff2cc],
+      // Clouds: cool cerulean-teal underside -> crisp pale aqua shade -> warm sunlit cream/ivory crests
+      cloud:    rampFrom([0x5ca4bc, 0x86c8d6, 0xb8e6e8, 0xe2f4dc, 0xf6f6d2, 0xfffde6], 7),
+      // Glass towers: rich deep teal-navy shadows -> saturated ocean-blue -> bright aqua highlights
+      glass:    rampFrom([0x1c344e, 0x2c5272, 0x42789a, 0x64a2be, 0x96cce0, 0xccecf4], 7),
+      // Concrete & Japanese mint-white tiled mixed-use walls
+      concrete: rampFrom([0x283644, 0x445866, 0x6a808c, 0x98aeb4, 0xc6dad8, 0xe8f4ee], 7),
+      // Warm cream stucco & terracotta residential walls
+      warmWall: rampFrom([0x4c2e2c, 0x7c4a3e, 0xb47258, 0xdca27c, 0xf4d4ae, 0xfff0d4], 6),
+      // Vivid crimson/vermilion for Tokyo Tower, banners, awnings, rooftop billboards
+      towerRed: rampFrom([0x5a1820, 0x9e2628, 0xdc3e36, 0xf86850], 5),
+      // Bold vibrant foliage: deep teal-indigo shadow pockets -> emerald -> sunlit lime-yellow crowns
+      foliage:  rampFrom([0x123232, 0x1e5c40, 0x389642, 0x74c644, 0xb8e654, 0xe4f882], 6),
+      // Crisp structural slate-indigo steel for viaduct, catenary masts, railing
+      steel:    rampFrom([0x101828, 0x1e2c42, 0x324662, 0x4e6c8c, 0x789ab8, 0xacc8dc], 7),
+      // Brushed sunlit silver-ivory commuter train body
+      train:    rampFrom([0x364658, 0x5e7286, 0x8ea4b8, 0xc2d4e0, 0xecf4f8], 6),
+      // Vivid aozora sky-blue livery stripe & street-sign accents
+      stripe:   rampFrom([0x124c8c, 0x1e7cd4, 0x44b0f2, 0x8ce0ff], 4),
+      // Crisp dark-tinted glass windows with bright aqua reflection
+      windowDk: rampFrom([0x162438, 0x26405e, 0x46769e, 0x88cce4], 4),
+      // Vivid sign accents: [crimson, golden-yellow, emerald, sunlit-cream, cobalt-sign]
+      signal:   [0xeb443c, 0xf8c246, 0x44dc7c, 0xfff6d4, 0x2682dc],
     },
     haze: {
       preset: /** @type {const} */ ('day'),
-      color: 0xbce0f6,
-      floor: { near: 0.08, far: 0.48 },
+      color: 0xb6ecf0,
+      floor: { near: 0.08, far: 0.44 },
     },
     light: {
       azimuth: 46,
       elevation: 54,
       behind: false,
-      sunColor: [1.0, 0.96, 0.89],
-      sunIntensity: 1.42,
-      ambientNear: [0.16, 0.19, 0.24],
-      ambientFar: [0.27, 0.32, 0.40],
-      giSky: [0.11, 0.15, 0.21],
-      fogNear: hexToLinear(0x88b4dc),
-      fogFar: hexToLinear(0xbcdcf4),
-      cloudCookie: { kind: 'cloud', contrast: 0.26, scale: 220, speed: 5, far: 0.50 },
+      sunColor: [1.0, 0.96, 0.85],
+      sunIntensity: 1.46,
+      ambientNear: [0.15, 0.19, 0.24],
+      ambientFar: [0.26, 0.34, 0.40],
+      giSky: [0.11, 0.16, 0.21],
+      fogNear: hexToLinear(0x7cc8dc),
+      fogFar: hexToLinear(0xb8ecee),
+      cloudCookie: { kind: 'cloud', contrast: 0.22, scale: 220, speed: 5, far: 0.42 },
       litClamp: 1.0,
-      bloom: { threshold: 0.96, intensity: 0.9, radius: 7, halo: 0 },
-      grade: { exposure: 1.0, contrast: 1.02, saturation: 1.05 },
+      bloom: { threshold: 0.96, intensity: 0.85, radius: 7, halo: 0 },
+      grade: { exposure: 1.0, contrast: 1.04, saturation: 1.12 },
     },
     activity: {
       litWindowShare: 0.04,
@@ -70,21 +73,21 @@ export const MOODS = {
       signalEmis: 110,
     },
     ui: {
-      bg: 'rgba(16, 28, 46, 0.93)',
-      bgSolid: '#142238',
-      panelInner: '#1c314e',
-      borderOuter: '#0c1524',
-      borderHi: '#86c6f4',
-      borderLo: '#2b4d78',
-      text: '#f2f7fc',
-      textMuted: '#a8cbe8',
-      accent: '#4ea8f0',
-      accentHi: '#a4dcff',
-      accentWarm: '#f06854',
-      btnBg: '#1b304e',
-      btnHover: '#264670',
-      btnPress: '#132238',
-      shadow: 'rgba(8, 16, 30, 0.55)',
+      bg: 'rgba(11, 20, 35, 0.94)',
+      bgSolid: '#0b1423',
+      panelInner: '#152842',
+      borderOuter: '#091120',
+      borderHi: '#7ad8e8',
+      borderLo: '#275274',
+      text: '#f2f9fc',
+      textMuted: '#9cc8dc',
+      accent: '#48bce6',
+      accentHi: '#a4f0f8',
+      accentWarm: '#eb443c',
+      btnBg: '#162b46',
+      btnHover: '#224468',
+      btnPress: '#0e1d32',
+      shadow: 'rgba(6, 13, 25, 0.58)',
     },
   },
 };
@@ -126,9 +129,9 @@ export function buildMoodEnv(mood, stack, loopT) {
       near: L.fogNear,
       far: L.fogFar,
       start: 0.56,
-      density: 0.78,
-      hue: 0.42,
-      form: 0.65,
+      density: 0.74,
+      hue: 0.44,
+      form: 0.68,
       keepShade: 0.55,
     },
     sun: {
@@ -149,7 +152,7 @@ export function buildMoodEnv(mood, stack, loopT) {
       mode: 'parallel',
       dir: keyPatch.sun.dir,
       color: L.sunColor,
-      intensity: 0.14,
+      intensity: 0.12,
       levels: 2,
       sky: 0,
       glowWeight: 0,
@@ -165,8 +168,8 @@ export function buildMoodEnv(mood, stack, loopT) {
 }
 
 /**
- * Build and register-ready palette colors for a mood, including sunlit, shaded,
- * fogged far-plane, and air/sky in-between ramps, guaranteed <= 256 colors.
+ * Build register-ready palette colors for a mood (<= 256 colors), holding all sunlit,
+ * shaded, fogged far-plane, and sky/cloud/foliage/sign tones.
  * @param {typeof MOODS.day} mood
  * @param {any} env
  * @param {any} stack
@@ -182,13 +185,12 @@ export function buildMoodPalette(mood, env, stack) {
   /** @param {number[]} r @param {number} b @param {number} [n] */
   const slice = (r, b, n = 2) => r.slice(Math.max(0, b - n), Math.min(r.length, b + n + 1));
 
-  // Far-plane fogged ramps so bg1..bg4 keep hue and crisp stepped haze separation
   const pBg2 = stack.planes.find((/** @type {any} */ p) => p.name === 'bg2');
   const pBg3 = stack.planes.find((/** @type {any} */ p) => p.name === 'bg3');
   const pBg4 = stack.planes.find((/** @type {any} */ p) => p.name === 'bg4');
   const fog2 = pBg2 ? pBg2.haze : 0.22;
-  const fog3 = pBg3 ? pBg3.haze : 0.38;
-  const fog4 = pBg4 ? pBg4.haze : 0.54;
+  const fog3 = pBg3 ? pBg3.haze : 0.36;
+  const fog4 = pBg4 ? pBg4.haze : 0.50;
 
   const spec = {
     ramps: [
@@ -204,31 +206,26 @@ export function buildMoodPalette(mood, env, stack) {
       R.stripe,
       R.windowDk,
       R.signal,
-      // Play / near lit ramps under sun key
+      // Play / near lit ramps under warm summer key
       ...mixRamps(
-        [slice(R.concrete, 3), slice(R.glass, 3), slice(R.train, 3), slice(R.steel, 2), slice(R.foliage, 2), slice(R.warmWall, 2)],
+        [slice(R.concrete, 3), slice(R.glass, 3), slice(R.train, 3), slice(R.steel, 2), slice(R.foliage, 3), slice(R.warmWall, 3), slice(R.towerRed, 2)],
         [sunMax],
         { ...o, steps: 5, fill: near },
       ),
-      // Sunlit white clouds and bright sunlit concrete
       litRamp(R.cloud, sunMax, { ...o, steps: 5, fill: farAmb }),
-      // Mid-ground (bg2) fogged ramps
       litRamp(slice(R.glass, 3), sunMax, { ...o, steps: 5, fill: farAmb, fog: env.fog.far, fogAmount: fog2 }),
       litRamp(slice(R.concrete, 3), sunMax, { ...o, steps: 4, fill: farAmb, fog: env.fog.far, fogAmount: fog2 }),
-      // Far-mid (bg3) fogged ramps
+      litRamp(slice(R.warmWall, 3), sunMax, { ...o, steps: 4, fill: farAmb, fog: env.fog.far, fogAmount: fog2 }),
       litRamp(slice(R.glass, 3), sunMax, { ...o, steps: 4, fill: farAmb, fog: env.fog.far, fogAmount: fog3 }),
       litRamp(slice(R.concrete, 3), sunMax, { ...o, steps: 4, fill: farAmb, fog: env.fog.far, fogAmount: fog3 }),
-      // Farthest skyline (bg4) + red spire in atmospheric mist
       litRamp(slice(R.glass, 3), sunMax, { ...o, steps: 4, fill: farAmb, fog: env.fog.far, fogAmount: fog4 }),
       litRamp(slice(R.towerRed, 2), sunMax, { ...o, steps: 4, fill: farAmb, fog: env.fog.far, fogAmount: fog4 }),
-      // Air in-betweens over sky and far bands
       ...airRamps(skyRamp, env, { fogAt: [0.75, 0.84, 0.93] }),
     ],
   };
 
   const budget = paletteBudget(spec);
   if (budget.count > 256) {
-    // Trim cleanly if a future mood overflows
     return buildPalette({ colors: budget.colors.slice(0, 256) });
   }
   return buildPalette(spec);

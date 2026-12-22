@@ -227,16 +227,17 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
     for (let i = 0; i < 3; i++) {
       const cu = cycle(t + i * (T / 3), T, 1);
       const wx = Math.round(-70 + cu * (W + 150));
-      const wy = Math.round(14 + i * 15);
-      const cw = 36 + (i % 2) * 20;
+      const wy = Math.round(18 + i * 16);
+      const cw = 18 + (i % 2) * 8;
+      // Chunky sunlit cream-over-aqua drifting pufflets matching the sky cloud style
+      ctx.globalAlpha = 0.72;
       ctx.fillStyle = hex(C.cloud[6]);
-      ctx.globalAlpha = 0.34;
-      ctx.fillRect(wx, wy, cw, 1);
-      ctx.globalAlpha = 0.28;
-      ctx.fillRect(wx + 8, wy - 1, Math.round(cw * 0.50), 2);
-      ctx.fillStyle = hex(C.cloud[4]);
-      ctx.globalAlpha = 0.20;
-      ctx.fillRect(wx + 10, wy + 1, Math.round(cw * 0.60), 1);
+      ctx.fillRect(wx + 4, wy - 2, cw - 8, 2);
+      ctx.fillRect(wx + 2, wy, cw - 2, 2);
+      ctx.fillStyle = hex(C.cloud[2]);
+      ctx.fillRect(wx, wy + 2, cw, 2);
+      ctx.fillStyle = hex(C.cloud[1]);
+      ctx.fillRect(wx + 2, wy + 4, cw - 4, 2);
     }
     ctx.globalAlpha = 1;
 
