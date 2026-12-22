@@ -129,9 +129,9 @@ export function computeViewportLayout(explicitSize = null) {
 
 /**
  * Create the 60 fps whole-pixel 2D Canvas cityscape runtime.
- * @param {{ canvas: HTMLCanvasElement, pack: Awaited<ReturnType<typeof loadMoodPack>>, allowParallax?: boolean, explicitSize?: string | null }} opts
+ * @param {{ canvas: HTMLCanvasElement, pack: Awaited<ReturnType<typeof loadMoodPack>>, explicitSize?: string | null }} opts
  */
-export function createCityRuntime({ canvas, pack, allowParallax = true, explicitSize = null }) {
+export function createCityRuntime({ canvas, pack, explicitSize = null }) {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('2D Canvas context unavailable');
 
@@ -141,9 +141,6 @@ export function createCityRuntime({ canvas, pack, allowParallax = true, explicit
   let startMs = performance.now();
   let pausedTime = /** @type {number | null} */ (null);
   let readyFired = false;
-
-  const pointer = { nx: 0, ny: 0, curX: 0, curY: 0 };
-  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
 
   // Precompute deterministic rooftop vent steam phases
   const STEAM_COUNT = 16;
@@ -191,33 +188,15 @@ export function createCityRuntime({ canvas, pack, allowParallax = true, explicit
     const H = layout.H;
     const C = M.colors;
 
-    // Smooth whole-pixel mouse parallax
-    if (allowParallax && !reducedMotion && pausedTime === null) {
-      const maxDx = Math.max(4, Math.min(18, Math.floor((WORLD_W - W) / 2) - 4));
-      const maxDy = Math.max(0, Math.min(5, Math.floor((WORLD_H - H) * 0.25)));
-      pointer.curX += (pointer.nx * maxDx - pointer.curX) * 0.08;
-      pointer.curY += (pointer.ny * maxDy - pointer.curY) * 0.08;
-    } else {
-      pointer.curX = 0;
-      pointer.curY = 0;
-    }
+    const baseOx = Math.round(W / 2 - WORLD_W / 2);
+    const baseOy = Math.round(H - WORLD_H);
 
-    const baseOx = W / 2 - WORLD_W / 2;
-    const baseOy = H - WORLD_H;
-
-    /** Screen offset for a layer with parallax `p`. */
-    const layerOrigin = (p) => [
-      Math.round(baseOx - pointer.curX * p),
-      Math.round(baseOy - pointer.curY * p),
-    ];
-
-    /** Draw a trimmed pre-lit layer PNG at its exact parallax-aligned integer position. */
+    /** Draw a trimmed pre-lit layer PNG at its fixed integer position. */
     const drawLayer = (id) => {
       const layer = L[id];
       if (!layer) return [0, 0];
-      const [ox, oy] = layerOrigin(layer.parallax);
-      ctx.drawImage(layer.img, ox + layer.trimX, oy + layer.trimY);
-      return [ox, oy];
+      ctx.drawImage(layer.img, baseOx + layer.trimX, baseOy + layer.trimY);
+      return [baseOx, baseOy];
     };
 
     // 0. Fill zenith sky color (covers top edge if an ultra-tall viewport exceeds WORLD_H)
@@ -226,11 +205,11 @@ export function createCityRuntime({ canvas, pack, allowParallax = true, explicit
     ctx.fillRect(0, 0, W, H);
 
     // 1. SKY + gliding distant bird flock + slow sunlit high cirrus streaks
-    const [skyOx, skyOy] = drawLayer('sky');
+    drawLayer('sky');
     const skySpan = W + 160;
     const birdU = cycle(t + 1.5, T, 1);
-    const flockX = Math.round(-60 + birdU * skySpan - pointer.curX * 0.05);
-    const flockY = Math.round(Math.max(18, H * 0.16) - pointer.curY * 0.05);
+    const flockX = Math.round(-60 + birdU * skySpan);
+    const flockY = Math.round(Math.max(18, H * 0.16));
     const wingUp = Math.floor(cycle(t, T, 24) * 2) === 0;
     const birdOffsets = [[0, 0], [-9, 3], [-17, -3], [-24, 5], [-31, 1]];
     for (let i = 0; i < birdOffsets.length; i++) {
@@ -247,8 +226,8 @@ export function createCityRuntime({ canvas, pack, allowParallax = true, explicit
     }
     for (let i = 0; i < 3; i++) {
       const cu = cycle(t + i * (T / 3), T, 1);
-      const wx = Math.round(-70 + cu * (W + 150) - pointer.curX * 0.05);
-      const wy = Math.round(14 + i * 15 - pointer.curY * 0.05);
+      const wx = Math.round(-70 + cu * (W + 150));
+      const wy = Math.round(14 + i * 15);
       const cw = 36 + (i % 2) * 20;
       ctx.fillStyle = hex(C.cloud[6]);
       ctx.globalAlpha = 0.34;
@@ -408,7 +387,7 @@ export function createCityRuntime({ canvas, pack, allowParallax = true, explicit
       ctx.fillRect(playOx + M.signalPos[0], playOy + M.signalPos[1] + (sigAmber ? 0 : 3), 2, 2);
     }
 
-    // 7. FOREGROUND PLANE: dark steel overpass safety balustrade (parallax 1.10)
+    // 7. FOREGROUND PLANE: dark steel overpass safety balustrade
     drawLayer('fore');
 
     if (!readyFired) {
@@ -433,18 +412,6 @@ export function createCityRuntime({ canvas, pack, allowParallax = true, explicit
     drawFrame(t);
   };
   window.addEventListener('resize', onResize);
-
-  // Subtle desktop mouse parallax
-  const onPointerMove = (e) => {
-    if (e.pointerType !== 'mouse') return;
-    pointer.nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-    pointer.ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
-  };
-  const onPointerLeave = () => { pointer.nx = 0; pointer.ny = 0; };
-  if (allowParallax && !reducedMotion) {
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    window.addEventListener('pointerleave', onPointerLeave);
-  }
 
   return {
     start() {
@@ -472,8 +439,6 @@ export function createCityRuntime({ canvas, pack, allowParallax = true, explicit
     dispose() {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', onResize);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerleave', onPointerLeave);
     },
   };
 }

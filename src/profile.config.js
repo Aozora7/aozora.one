@@ -1,51 +1,51 @@
 // @ts-check
 /**
- * Editable profile configuration for the Carrd-style personal page.
- * Update your name, handle, short bio, and links here — no build step required.
+ * Editable profile configuration for the terminal-style personal profile page.
+ * Update your username, host, tagline, and links here — no build step required.
  */
 export const PROFILE = {
-  /** Display name shown at the top of the profile card. */
+  /** Username shown in the terminal prompt and profile header. */
   name: 'aozora',
-  /** Optional handle or domain line beneath the name (set to '' to hide). */
+  /** Hostname shown in the terminal prompt (e.g. aozora@aozora.one). */
+  host: 'aozora.one',
+  /** Handle line displayed in the profile output (set to '' to hide). */
   handle: '@aozora',
-  /** Short one-line tagline / bio (keep brief so it stays crisp on mobile). */
+  /** Short one-line bio / tagline. */
   bio: 'building things under open skies.',
-  /** Optional small status / location badge (set to '' to hide). */
-  status: 'TOKYO // CLEAR SKY',
+  /** Optional command shown in the prompt line. */
+  command: 'whoami --links',
   /**
-   * Profile links rendered as pixel-art buttons.
+   * Profile links rendered as interactive terminal entries.
    * Built-in pixel icon keys: 'github', 'x', 'mail', 'globe', 'discord', 'bluesky', 'blog', 'rss'.
    */
   links: [
     {
       id: 'github',
-      label: 'GitHub',
+      label: 'github',
       meta: 'github.com/aozora',
       href: 'https://github.com/aozora',
       icon: 'github',
     },
     {
       id: 'x',
-      label: 'X / Twitter',
+      label: 'twitter',
       meta: '@aozora',
       href: 'https://x.com/aozora',
       icon: 'x',
     },
     {
       id: 'blog',
-      label: 'Notes & Projects',
+      label: 'notes',
       meta: 'aozora.one',
       href: 'https://aozora.one',
       icon: 'globe',
     },
     {
       id: 'email',
-      label: 'Email',
+      label: 'email',
       meta: 'hello@aozora.one',
       href: 'mailto:hello@aozora.one',
       icon: 'mail',
     },
   ],
-  /** Small footer line inside or below the card (set to '' to hide). */
-  footer: 'aozora.one',
 };
