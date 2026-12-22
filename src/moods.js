@@ -26,8 +26,8 @@ export const MOODS = {
   day: {
     id: /** @type {const} */ ('day'),
     label: 'Clear Day',
-    skyStops: [0x144696, 0x1e5eb8, 0x2f7dd4, 0x4ea0e6, 0x7cc0f0, 0xb0dcf6, 0xdcf0fc],
-    skyBandCount: 10,
+    skyStops: [0x103c86, 0x164ea2, 0x1f64be, 0x2f7fd4, 0x4ca0e6, 0x76bef0, 0xacdcf6, 0xdcf0fc],
+    skyBandCount: 12,
     ramps: {
       cloud:    rampFrom([0x6e92bc, 0x94b4d8, 0xbad2ea, 0xdceaf6, 0xf2f7fc, 0xfdfeff], 7),
       glass:    rampFrom([0x243854, 0x3a5476, 0x56769c, 0x7c9ec0, 0xa8c4dc, 0xd6e8f4], 7),

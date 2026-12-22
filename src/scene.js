@@ -383,15 +383,28 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
 
         skyGradient(L, 0, 0, L.w, L.h, skyRamp, {
           seam: 2,
-          warp: 4,
-          warpFreq: 0.005,
-          curve: 1.25,
+          warp: 5,
+          warpFreq: 0.0055,
+          curve: 1.05,
           seed: seed + 11,
           glow: { x: L.w * 0.72, y: Math.max(24, horizonY - 120), r: Math.max(120, skyH * 0.68), steps: 2 },
         });
 
         const P = new Plate(L.w, L.h);
         const lightToward = [0.85, -0.65];
+
+        // Delicate high-altitude cirrus veil near the top of the sky (breaks flat upper blue band calmly)
+        cloudField(P, {
+          top: 2,
+          bottom: Math.min(L.h - 4, Math.max(48, horizonY - 165)),
+          cover: 0.24,
+          cell: [110, 16],
+          light: lightToward,
+          belly: 2,
+          soft: 0.78,
+          tones: { shade: 1, body: 2, lit: 3, rim: 4 },
+          seed: seed + 199,
+        });
 
         // Upper-sky layered cumulus ribbons (horizontal, atmospheric, framing the top calmly)
         cloudField(P, {
@@ -955,6 +968,9 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
   const ST_WIRE       = makeStyle({ z: Z.FRONT + 0.03, occ: 0, emis: 0, shade: 'flat' });
   const ST_SIGNAL     = makeStyle({ z: Z.FRONT + 0.01, occ: 0, emis: mood.activity.signalEmis, shade: 'flat' });
 
+  /** Track last rendered train bounding box for pixelcore motion checks. */
+  let lastTrainBox = { x: 0, y: RAIL_Y - 15, w: 238, h: 15 };
+
   /**
    * Draw the sleek 5-car Japanese commuter train (pulled-back scale: 15 px tall x 46 px/car)
    * at whole-px world coordinates, fully 2D-lit by sun & cloud shadows.
@@ -972,6 +988,7 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
     const headX = Math.round(-totalW - 60 + u * span);
     const baseY = RAIL_Y;
     const topY = baseY - carH;
+    lastTrainBox = { x: headX, y: topY, w: totalW, h: carH };
 
     const b = r.batch;
     const tr = R.train;
@@ -1303,7 +1320,9 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         trees: treeBoxesBg1.length,
         life: life ? { ...life.stats } : null,
       }),
-      boxes: () => [],
+      boxes: () => [
+        { name: 'commuter_train', x: lastTrainBox.x, y: lastTrainBox.y, w: lastTrainBox.w, h: lastTrainBox.h },
+      ],
     };
     return scene;
   };
