@@ -320,8 +320,8 @@ async function openCdp(chromePath, url) {
 async function main() {
   const cli = parseCli(process.argv.slice(2));
   const mood = cli.mood || 'day';
-  const W = Number(cli.w || 860);
-  const H = Number(cli.h || 440);
+  const W = Number(cli.w || 1280);
+  const H = Number(cli.h || 560);
   const seed = Number(cli.seed || 7);
 
   const outDir = path.join(ROOT, 'assets', 'moods', mood);

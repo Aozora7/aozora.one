@@ -92,8 +92,11 @@ export function applyMoodTheme(uiTokens) {
 
 /**
  * Compute crisp whole-number CSS pixel scale and integer internal [W, H] for the current viewport.
+ * Keeps mobile phones at 2x and desktop/ultrawide viewports (720p -> 1080p -> 1440p -> 21:9 1440p)
+ * locked at 3x so building pixel scale stays consistent with ~800px-tall viewports while larger
+ * monitors reveal more panoramic skyline horizontally and more open summer sky vertically.
  */
-export function computeViewportLayout(explicitSize = null) {
+export function computeViewportLayout(explicitSize = null, worldSize = [1280, 560]) {
   if (explicitSize) {
     const m = /^(\d+)x(\d+)$/i.exec(explicitSize.trim());
     if (m) {
@@ -106,12 +109,16 @@ export function computeViewportLayout(explicitSize = null) {
   const vw = Math.max(320, window.innerWidth || 960);
   const vh = Math.max(320, window.innerHeight || 540);
   const shortSide = Math.min(vw, vh);
+  const [maxW] = worldSize;
 
-  let scale = Math.max(2, Math.round(shortSide / 260));
+  // Mobile phones / compact screens: 2x (preserves existing mobile framing exactly)
+  // Desktop & 1440p / ultrawide: 3x (consistent building pixel size; more skyline & sky!)
+  let scale = shortSide <= 540 ? 2 : 3;
   let W = Math.ceil(vw / scale);
   let H = Math.ceil(vh / scale);
 
-  while ((W > 780 || H > 436) && scale < 8) {
+  // Only step up to 4x+ if an extreme super-ultrawide or 4K screen exceeds the exported world width
+  while (W > maxW && scale < 8) {
     scale++;
     W = Math.ceil(vw / scale);
     H = Math.ceil(vh / scale);
@@ -136,20 +143,20 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
   if (!ctx) throw new Error('2D Canvas context unavailable');
 
   let currentPack = pack;
-  let layout = computeViewportLayout(explicitSize);
+  let layout = computeViewportLayout(explicitSize, currentPack.manifest.world);
   let rafId = 0;
   let startMs = performance.now();
   let pausedTime = /** @type {number | null} */ (null);
   let readyFired = false;
 
   // Precompute deterministic rooftop vent steam phases
-  const STEAM_COUNT = 16;
-  const STEAM_LIFE = 3;
+  const STEAM_COUNT = 20;
+  const STEAM_LIFE = 4;
   const steamPhases = Array.from({ length: STEAM_COUNT }, (_, i) => hash2(i, 7, 62));
 
   /** Apply integer canvas dimensions & CSS scale in 0 ms (no re-bake, no shader compile!). */
   function resize() {
-    layout = computeViewportLayout(explicitSize);
+    layout = computeViewportLayout(explicitSize, currentPack.manifest.world);
     if (canvas.width !== layout.W || canvas.height !== layout.H) {
       canvas.width = layout.W;
       canvas.height = layout.H;

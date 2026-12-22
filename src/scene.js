@@ -22,7 +22,7 @@ import {
 } from '../engine/pixelcore.js';
 import { getMood, buildMoodEnv, buildMoodPalette } from './moods.js';
 
-export const LOOP_T = 12;
+export const LOOP_T = 16;
 
 /**
  * Compute panoramic world dimensions and base camera anchor for any internal viewport [W, H].
@@ -695,21 +695,42 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
       paint(ctx) {
         const L = ctx.layers.sky;
         const [, horizonY] = atLayer('sky', 0, 44);
-        const skyH = Math.min(L.h, Math.max(120, horizonY + 18));
 
-        skyGradient(L, 0, 0, L.w, L.h, skyRamp, {
+        // Upper-altitude zenith sky gradient above the canonical 270p horizon band (vivid summer cerulean!)
+        const gradTop = Math.max(0, horizonY - 275);
+        if (gradTop > 0) {
+          const zenithRamp = rampFrom([0x12629e, 0x176ea6, mood.skyStops[0]], 4);
+          skyGradient(L, 0, 0, L.w, gradTop + 4, zenithRamp, {
+            seam: 2,
+            warp: 3,
+            warpFreq: 0.004,
+            curve: 1.0,
+            seed: seed + 7,
+          });
+        }
+
+        // Main vivid turquoise-to-mint daytime sky band anchored to the horizon so 810p, 1080p, and 1440p match in color
+        const mainH = Math.max(120, L.h - gradTop);
+        skyGradient(L, 0, gradTop, L.w, mainH, skyRamp, {
           seam: 2,
           warp: 3,
           warpFreq: 0.005,
           curve: 1.12,
           seed: seed + 11,
-          glow: { x: L.w * 0.76, y: Math.max(28, horizonY - 130), r: Math.max(130, skyH * 0.7), steps: 2 },
+          glow: { x: L.w * 0.72, y: Math.max(gradTop + 20, horizonY - 130), r: Math.max(130, mainH * 0.65), steps: 2 },
         });
 
-        // Sculpted towering cumulus puff clusters (inspired by 1000_F_759444607) spanning the 860px panorama
+        // Sculpted straight-line cumulus towers spanning the full 1280px panoramic width (supports up to 3440x1440 ultrawide!)
         const cxMid = Math.round(L.w * 0.5);
         const cloudTowers = [
-          // Far-left towering cumulonimbus (visible on ultrawide & left desktop edge)
+          // Outer-left wing (visible on 2560x1440 & ultrawide)
+          [
+            { x: cxMid - 560, y: horizonY - 88, rx: 48, ry: 34 },
+            { x: cxMid - 518, y: horizonY - 122, rx: 38, ry: 32 },
+            { x: cxMid - 472, y: horizonY - 92, rx: 44, ry: 28 },
+            { x: cxMid - 432, y: horizonY - 68, rx: 36, ry: 22 },
+          ],
+          // Far-left towering cumulonimbus
           [
             { x: cxMid - 340, y: horizonY - 74, rx: 46, ry: 30 },
             { x: cxMid - 310, y: horizonY - 102, rx: 34, ry: 28 },
@@ -739,43 +760,72 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
             { x: cxMid + 286, y: horizonY - 84, rx: 44, ry: 28 },
             { x: cxMid + 114, y: horizonY - 54, rx: 34, ry: 20 },
           ],
-          // Far-right towering cumulus for ultrawide
+          // Far-right towering cumulus
           [
             { x: cxMid + 344, y: horizonY - 98, rx: 42, ry: 34 },
             { x: cxMid + 378, y: horizonY - 124, rx: 32, ry: 28 },
-            { x: cxMid + 404, y: horizonY - 86, rx: 38, ry: 28 },
+            { x: cxMid + 408, y: horizonY - 86, rx: 38, ry: 28 },
+          ],
+          // Outer-right wing (visible on 2560x1440 & ultrawide)
+          [
+            { x: cxMid + 486, y: horizonY - 78, rx: 46, ry: 30 },
+            { x: cxMid + 530, y: horizonY - 114, rx: 38, ry: 34 },
+            { x: cxMid + 572, y: horizonY - 92, rx: 44, ry: 28 },
           ],
         ];
         cloudTowers.forEach((tower, ti) => paintCumulusCluster(L, tower, R.cloud, seed + 200 + ti * 31));
 
-        // Signature detached irregular pixel pufflets & tiny cloud flecks floating around the towers (like 1000_F_759444607!)
+        // High-altitude sculpted straight-line cloud shelves (varied scale, leaving big serene expanses of blue sky!)
+        const highShelves = [
+          // Wide tiered cloud bank upper-right (balances the left-aligned desktop terminal!)
+          [
+            { x: cxMid + 168, y: horizonY - 266, rx: 46, ry: 12 },
+            { x: cxMid + 206, y: horizonY - 282, rx: 28, ry: 14 },
+            { x: cxMid + 244, y: horizonY - 268, rx: 32, ry: 10 },
+          ],
+          // Slender mid-upper shelf left-of-center
+          [
+            { x: cxMid - 126, y: horizonY - 236, rx: 34, ry: 9 },
+            { x: cxMid - 98,  y: horizonY - 246, rx: 18, ry: 10 },
+          ],
+          // Far-left high shelf (visible on 1440p & ultrawide)
+          [
+            { x: cxMid - 420, y: horizonY - 252, rx: 40, ry: 11 },
+            { x: cxMid - 386, y: horizonY - 264, rx: 22, ry: 12 },
+          ],
+          // Far-right distant high shelf (ultrawide)
+          [
+            { x: cxMid + 468, y: horizonY - 244, rx: 38, ry: 10 },
+            { x: cxMid + 502, y: horizonY - 256, rx: 20, ry: 11 },
+          ],
+          // Subtle upper-sky cirrus cluster visible on tall 1440p & mobile portrait
+          [
+            { x: cxMid + 12,  y: horizonY - 352, rx: 38, ry: 9 },
+            { x: cxMid + 42,  y: horizonY - 362, rx: 20, ry: 10 },
+          ],
+        ];
+        highShelves.forEach((shelf, si) => paintCumulusCluster(L, shelf, R.cloud, seed + 410 + si * 23));
+
+        // Just a few small asymmetric pufflets tucked organically near the main cumulus towers (no polka-dots!)
         const pufflets = [
-          [cxMid - 292, horizonY - 156, 12, 8],
-          [cxMid - 234, horizonY - 142, 9,  6],
-          [cxMid - 152, horizonY - 154, 13, 9],
-          [cxMid - 78,  horizonY - 134, 8,  6],
-          [cxMid - 14,  horizonY - 168, 14, 9],
-          [cxMid + 46,  horizonY - 148, 10, 7],
-          [cxMid + 104, horizonY - 174, 13, 9],
-          [cxMid + 158, horizonY - 160, 8,  6],
-          [cxMid + 296, horizonY - 164, 12, 8],
-          // Higher portrait-sky puffs
-          [cxMid - 84,  horizonY - 246, 16, 10],
-          [cxMid + 58,  horizonY - 268, 18, 11],
-          [cxMid - 24,  horizonY - 310, 12, 8],
-          [cxMid + 82,  horizonY - 336, 11, 7],
+          [cxMid - 278, horizonY - 146, 14, 8],
+          [cxMid - 42,  horizonY - 156, 12, 7],
+          [cxMid + 114, horizonY - 168, 15, 9],
+          [cxMid + 318, horizonY - 162, 12, 7],
+          [cxMid - 76,  horizonY - 310, 14, 8],
         ];
         pufflets.forEach(([px, py, rx, ry], pi) => {
           if (py < 8) return;
           paintCumulusCluster(L, [
             { x: px, y: py, rx, ry },
-            { x: px + Math.round(rx * 0.6), y: py - 2, rx: Math.round(rx * 0.55), ry: Math.round(ry * 0.65) },
+            { x: px + Math.round(rx * 0.65), y: py - 2, rx: Math.round(rx * 0.55), ry: Math.round(ry * 0.65) },
           ], R.cloud, seed + 500 + pi * 17);
         });
         // Tiny crisp 4-6 px sunlit cloud flecks floating above cumulus crests
         const flecks = [
-          [cxMid - 196, horizonY - 122], [cxMid - 62, horizonY - 110], [cxMid + 20, horizonY - 138],
-          [cxMid + 76, horizonY - 158], [cxMid + 144, horizonY - 134], [cxMid + 258, horizonY - 164],
+          [cxMid - 460, horizonY - 148], [cxMid - 196, horizonY - 122], [cxMid - 62, horizonY - 110],
+          [cxMid + 26, horizonY - 134],  [cxMid + 154, horizonY - 138], [cxMid + 268, horizonY - 166],
+          [cxMid + 412, horizonY - 160],
         ];
         L.brush({ z: 1.0, occ: 0, emis: 0, nx: 0, ny: 0 });
         for (const [fx, fy] of flecks) {
@@ -805,6 +855,10 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
 
         /** @type {Array<{ dx: number, w: number, h: number, roof: any, ant?: boolean }>} */
         const horizonGiants = [
+          { dx: -560, w: 36, h: 126, roof: 'setback', ant: true },
+          { dx: -492, w: 42, h: 112, roof: 'flat' },
+          { dx: -424, w: 30, h: 138, roof: 'spire', ant: true },
+          { dx: -346, w: 36, h: 108, roof: 'penthouse' },
           { dx: -265, w: 38, h: 118, roof: 'flat', ant: true },
           { dx: -202, w: 28, h: 136, roof: 'setback', ant: true },
           { dx: -146, w: 34, h: 102, roof: 'penthouse' },
@@ -814,6 +868,10 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           { dx: 140,  w: 44, h: 132, roof: 'flat', ant: true },
           { dx: 198,  w: 32, h: 112, roof: 'setback' },
           { dx: 256,  w: 36, h: 128, roof: 'flat', ant: true },
+          { dx: 336,  w: 32, h: 142, roof: 'setback', ant: true },
+          { dx: 408,  w: 40, h: 116, roof: 'slant' },
+          { dx: 482,  w: 34, h: 134, roof: 'flat', ant: true },
+          { dx: 554,  w: 38, h: 120, roof: 'penthouse' },
         ];
         horizonGiants.forEach((g, i) => {
           const [gx] = atLayer('bg4', g.dx, 0);
@@ -889,6 +947,11 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
 
         /** @type {Array<{ dx: number, w: number, h: number, ramp: number[], body: number, roof: any, gloss?: number, ant?: boolean, billboard?: 'red'|'blue'|'gold'|null }>} */
         const bg3Heroes = [
+          { dx: -582, w: 30, h: 116, ramp: R.glass, body: 2, roof: 'setback', gloss: 0.55 },
+          { dx: -526, w: 26, h: 102, ramp: R.warmWall, body: 4, roof: 'penthouse', billboard: 'red' },
+          { dx: -474, w: 32, h: 128, ramp: R.concrete, body: 4, roof: 'spire', gloss: 0.4, ant: true },
+          { dx: -418, w: 28, h: 96,  ramp: R.glass, body: 3, roof: 'slant', gloss: 0.55 },
+          { dx: -372, w: 24, h: 114, ramp: R.warmWall, body: 4, roof: 'setback' },
           { dx: -326, w: 28, h: 108, ramp: R.glass, body: 3, roof: 'setback', gloss: 0.55 },
           { dx: -280, w: 24, h: 92,  ramp: R.warmWall, body: 4, roof: 'penthouse' },
           { dx: -234, w: 30, h: 122, ramp: R.glass, body: 2, roof: 'slant', gloss: 0.6 },
@@ -903,6 +966,11 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           { dx: 198,  w: 30, h: 98,  ramp: R.glass, body: 3, roof: 'penthouse', gloss: 0.55, billboard: 'blue' },
           { dx: 248,  w: 26, h: 112, ramp: R.warmWall, body: 4, roof: 'setback' },
           { dx: 294,  w: 30, h: 120, ramp: R.glass, body: 2, roof: 'spire', gloss: 0.6 },
+          { dx: 356,  w: 28, h: 104, ramp: R.concrete, body: 4, roof: 'penthouse', billboard: 'gold' },
+          { dx: 408,  w: 32, h: 126, ramp: R.glass, body: 3, roof: 'slant', gloss: 0.6, ant: true },
+          { dx: 464,  w: 26, h: 98,  ramp: R.warmWall, body: 4, roof: 'setback' },
+          { dx: 518,  w: 30, h: 118, ramp: R.glass, body: 2, roof: 'setback', gloss: 0.55 },
+          { dx: 576,  w: 28, h: 108, ramp: R.concrete, body: 4, roof: 'penthouse' },
         ];
 
         let cx = -12;
@@ -1110,8 +1178,11 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           idx++;
         }
 
-        // Bold, high-contrast leafy Japanese street & park trees (sunlit lime-yellow crowns over deep teal shadows!)
+        // Bold, high-contrast leafy Japanese street & park trees spanning the full 1280px panorama!
         const treeSpecs = [
+          { dx: -584, w: 36, h: 26 },
+          { dx: -494, w: 32, h: 23 },
+          { dx: -414, w: 40, h: 28 },
           { dx: -334, w: 34, h: 24 },
           { dx: -252, w: 38, h: 28 },
           { dx: -158, w: 30, h: 22 },
@@ -1120,7 +1191,10 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           { dx: 86,   w: 38, h: 27 },
           { dx: 174,  w: 40, h: 29 },
           { dx: 274,  w: 34, h: 24 },
-          { dx: 356,  w: 32, h: 22 },
+          { dx: 356,  w: 36, h: 25 },
+          { dx: 446,  w: 40, h: 29 },
+          { dx: 534,  w: 34, h: 24 },
+          { dx: 602,  w: 32, h: 22 },
         ];
         treeSpecs.forEach((ts, i) => {
           const [tx] = atLayer('bg1', ts.dx, 0);
@@ -1294,7 +1368,7 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
     },
   ];
 
-  const steamParticles = loopParticles({ count: 16, life: 3, T: LOOP_T, seed: seed + 55 });
+  const steamParticles = loopParticles({ count: 20, life: 4, T: LOOP_T, seed: seed + 55 });
 
   const ST_TRAIN_BODY = makeStyle({ z: Z.ACTOR, occ: OCC_CAST, emis: 0, shade: 'flat' });
   const ST_TRAIN_ROOF = makeStyle({ z: Z.ACTOR - 0.004, occ: OCC_CAST, emis: 0, shade: 'bevel' });
@@ -1655,7 +1729,7 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           moodLabel: mood.label,
           loopT: LOOP_T,
           world: [WORLD_W, WORLD_H],
-          skyZenith: `#${mood.skyStops[0].toString(16).padStart(6, '0')}`,
+          skyZenith: '#12629e',
           ui: mood.ui,
           parallax: layerParallax,
           railY: RAIL_Y,
