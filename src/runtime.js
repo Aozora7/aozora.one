@@ -320,7 +320,7 @@ export function createCityRuntime({ canvas, pack, allowParallax = true, explicit
     const [bg1Ox, bg1Oy] = drawLayer('bg1');
     const bg1Layer = L.bg1;
     // Gentle 1-2 px horizontal top-slice wind sway on emerald tree canopies (matches createWarp)
-    if (bg1Layer && !reducedMotion) {
+    if (bg1Layer) {
       for (const tb of M.treeBoxesBg1 || []) {
         const push = Math.round(loopWind(tb.x, t, T, 1.4));
         if (push === 0) continue;
@@ -418,7 +418,7 @@ export function createCityRuntime({ canvas, pack, allowParallax = true, explicit
   }
 
   function tick(now) {
-    const t = pausedTime !== null ? pausedTime : (reducedMotion ? 0 : (now - startMs) / 1000);
+    const t = pausedTime !== null ? pausedTime : Math.max(0, (now - startMs) / 1000);
     drawFrame(t);
     rafId = requestAnimationFrame(tick);
   }
