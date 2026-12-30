@@ -8,7 +8,7 @@
   <canvas id="view"></canvas>
   <script type="module">
     import { createApp, readParam } from '../engine/pixelcore.js';
-    import { createCityScene } from '../src/scene.js';
+    import { createCityScene, EXPORT_LAYER_IDS } from '../src/scene.js';
 
     const W = Number(readParam(location.search, 'w', 1280));
     const H = Number(readParam(location.search, 'h', 560));
@@ -19,7 +19,7 @@
     canvas.width = W;
     canvas.height = H;
 
-    const built = createCityScene({ W, H, moodId, seed, interactive: false, panoramic: true });
+    const built = createCityScene({ W, H, moodId, seed, panoramic: true });
     let sceneInst = null;
     const app = await createApp({
       canvas,
@@ -46,6 +46,7 @@
       return { id, finalPng, depthPng };
     };
     window.__exportMeta = () => sceneInst.exportMetadata();
+    window.__exportLayerIds = () => EXPORT_LAYER_IDS;
     window.__exportReady = true;
   </script>
 </body>

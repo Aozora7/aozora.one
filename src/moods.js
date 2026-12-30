@@ -361,9 +361,6 @@ export const MOODS = {
   },
 };
 
-/** @type {readonly MoodId[]} */
-export const ALL_MOOD_IDS = /** @type {const} */ (['dawn', 'day', 'dusk', 'night']);
-
 /**
  * Resolve a mood by id (falls back to 'day').
  * @param {string | null | undefined} id
@@ -515,17 +512,4 @@ export function buildMoodPalette(mood, env, stack) {
     return buildPalette({ colors: budget.colors.slice(0, 256) });
   }
   return buildPalette(spec);
-}
-
-/**
- * Apply the active mood's UI color tokens onto the document root CSS variables.
- * @param {typeof MOODS.day | typeof MOODS.dawn | typeof MOODS.dusk | typeof MOODS.night} mood
- */
-export function applyMoodCss(mood) {
-  if (typeof document === 'undefined' || !document.documentElement?.style?.setProperty) return;
-  const root = document.documentElement.style;
-  for (const [k, v] of Object.entries(mood.ui)) {
-    const cssVar = `--ui-${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`;
-    root.setProperty(cssVar, v);
-  }
 }

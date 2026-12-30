@@ -17,7 +17,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { MOOD_IDS } from '../src/time.js';
+import { MOOD_IDS, isValidMoodId } from '../src/time.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -84,7 +84,7 @@ function pngChunk(type, data) {
 /** Decode an RGBA/RGB 8-bit non-interlaced PNG buffer into { width, height, data: Uint8Array(w*h*4) }. */
 function decodePng(buf) {
   let off = 8;
-  let width = 0, height = 0, colorType = 6;
+  let width = 0, height = 0, bitDepth = 8, colorType = 6, interlace = 0;
   const idats = [];
   while (off < buf.length) {
     const len = buf.readUInt32BE(off);
@@ -94,12 +94,17 @@ function decodePng(buf) {
     if (type === 'IHDR') {
       width = data.readUInt32BE(0);
       height = data.readUInt32BE(4);
+      bitDepth = data[8];
       colorType = data[9];
+      interlace = data[12];
     } else if (type === 'IDAT') {
       idats.push(data);
     } else if (type === 'IEND') break;
   }
-  const bpp = colorType === 6 ? 4 : colorType === 2 ? 3 : 4;
+  if (bitDepth !== 8 || interlace !== 0 || (colorType !== 6 && colorType !== 2)) {
+    throw new Error(`Unsupported PNG format (bitDepth=${bitDepth}, colorType=${colorType}, interlace=${interlace})`);
+  }
+  const bpp = colorType === 6 ? 4 : 3;
   const raw = zlib.inflateSync(Buffer.concat(idats));
   const stride = width * bpp;
   const recon = new Uint8Array(height * stride);
@@ -222,8 +227,9 @@ function startServer() {
   return new Promise((resolve) => {
     const srv = http.createServer((req, res) => {
       const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
-      const full = path.join(ROOT, urlPath === '/' ? 'index.html' : urlPath);
-      if (!full.startsWith(ROOT) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
+      const full = path.resolve(ROOT, urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, ''));
+      const rel = path.relative(ROOT, full);
+      if (rel.startsWith('..') || path.isAbsolute(rel) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
         res.writeHead(404);
         res.end('Not found');
         return;
@@ -330,7 +336,7 @@ async function exportMood(chromePath, port, mood, W, H, seed) {
   const cdp = await openCdp(chromePath, url);
   try {
     const meta = await cdp.evalJs('window.__exportMeta()');
-    const layerIds = ['sky', 'bg4', 'bg3', 'bg2', 'trees', 'bg1', 'viaduct_back', 'viaduct_front', 'train', 'fore'];
+    const layerIds = await cdp.evalJs('window.__exportLayerIds()');
     /** @type {Record<string, any>} */
     const exported = {};
     let totalBytes = 0;
@@ -376,6 +382,12 @@ async function main() {
   const moods = cli.all
     ? [...MOOD_IDS]
     : (cli.mood || 'day').split(',').map((s) => s.trim()).filter(Boolean);
+
+  for (const mood of moods) {
+    if (!isValidMoodId(mood)) {
+      throw new Error(`Unknown mood "${mood}". Expected one of: ${MOOD_IDS.join(', ')}`);
+    }
+  }
 
   const chromePath = findChrome();
   const { srv, port } = await startServer();
