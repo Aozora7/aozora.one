@@ -282,19 +282,9 @@ function getZonedFormatter(timeZone) {
  * @param {number} utcMs
  * @param {string | null} [timeZone]
  */
-function getWallClockParts(utcMs, timeZone) {
+export function getWallClockParts(utcMs, timeZone) {
   const d = new Date(utcMs);
-  if (!timeZone || timeZone === detectViewerTimeZone()) {
-    return {
-      year: d.getFullYear(),
-      month: d.getMonth() + 1,
-      day: d.getDate(),
-      hour: d.getHours(),
-      minute: d.getMinutes(),
-      second: d.getSeconds(),
-    };
-  }
-  const fmt = getZonedFormatter(timeZone);
+  const fmt = timeZone && timeZone !== detectViewerTimeZone() ? getZonedFormatter(timeZone) : null;
   if (!fmt) {
     return {
       year: d.getFullYear(),
@@ -432,23 +422,16 @@ function findElevationCrossingMs(tA, tB, lat, lon, targetDeg, rising) {
 const solarScheduleCache = new Map();
 
 /**
- * Compute today's solar mood transition schedule and sunrise/sunset times for `(date, lat, lon)`.
- * @param {Date} date
+ * Compute today's solar mood transition schedule and sunrise/sunset times for `(parts, lat, lon)`.
+ * @param {{ year: number, month: number, day: number }} wallDate
  * @param {number} lat
  * @param {number} lon
- * @param {{ timeZone?: string | null, solarElevation?: { night?: number, day?: number } }} [opts]
+ * @param {string | null} tz
+ * @param {number} nightDeg
+ * @param {number} dayDeg
  */
-function computeSolarScheduleUncached(date, lat, lon, opts = {}) {
-  const tz = opts.timeZone ?? null;
-  const nightDeg = Number.isFinite(opts.solarElevation?.night)
-    ? Number(opts.solarElevation?.night)
-    : DEFAULT_SOLAR_ELEVATIONS.night;
-  const dayDeg = Number.isFinite(opts.solarElevation?.day)
-    ? Number(opts.solarElevation?.day)
-    : DEFAULT_SOLAR_ELEVATIONS.day;
-
-  const p = getWallClockParts(date.getTime(), tz);
-  const localNoonMs = wallClockToUtcMs(p.year, p.month, p.day, 12, tz);
+function computeSolarScheduleUncached(wallDate, lat, lon, tz, nightDeg, dayDeg) {
+  const localNoonMs = wallClockToUtcMs(wallDate.year, wallDate.month, wallDate.day, 12, tz);
   const solarNoonMs = findSolarNoonMs(localNoonMs, lat, lon);
   const prevMidnightMs = findSolarMidnightMs(solarNoonMs - 12 * 3600000, lat, lon);
   const nextMidnightMs = findSolarMidnightMs(solarNoonMs + 12 * 3600000, lat, lon);
@@ -507,15 +490,16 @@ function computeSolarScheduleUncached(date, lat, lon, opts = {}) {
  * @param {{ timeZone?: string | null, solarElevation?: { night?: number, day?: number } }} [opts]
  */
 export function computeSolarSchedule(date, lat, lon, opts = {}) {
-  const tz = opts.timeZone ?? detectViewerTimeZone() ?? '';
-  const p = getWallClockParts(date.getTime(), opts.timeZone ?? null);
+  const tzOpt = opts.timeZone ?? null;
+  const tzKey = opts.timeZone ?? detectViewerTimeZone() ?? '';
+  const p = getWallClockParts(date.getTime(), tzOpt);
   const nightDeg = Number.isFinite(opts.solarElevation?.night)
     ? Number(opts.solarElevation?.night)
     : DEFAULT_SOLAR_ELEVATIONS.night;
   const dayDeg = Number.isFinite(opts.solarElevation?.day)
     ? Number(opts.solarElevation?.day)
     : DEFAULT_SOLAR_ELEVATIONS.day;
-  const key = `${p.year}-${p.month}-${p.day}|${tz}|${lat.toFixed(2)},${lon.toFixed(2)}|${nightDeg},${dayDeg}`;
+  const key = `${p.year}-${p.month}-${p.day}|${tzKey}|${lat.toFixed(2)},${lon.toFixed(2)}|${nightDeg},${dayDeg}`;
 
   const cached = solarScheduleCache.get(key);
   if (cached) return cached;
@@ -523,7 +507,7 @@ export function computeSolarSchedule(date, lat, lon, opts = {}) {
   if (solarScheduleCache.size >= 32) {
     solarScheduleCache.clear();
   }
-  const computed = computeSolarScheduleUncached(date, lat, lon, opts);
+  const computed = computeSolarScheduleUncached(p, lat, lon, tzOpt, nightDeg, dayDeg);
   solarScheduleCache.set(key, computed);
   return computed;
 }

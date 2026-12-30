@@ -24,6 +24,7 @@ import {
   MOOD_PRESETS,
   isValidMoodId,
   resolveTimeOfDay,
+  getWallClockParts,
   wallClockToUtcMs,
 } from './src/time.js';
 import {
@@ -72,46 +73,13 @@ function getEvaluationDate() {
   const now = new Date();
   if (simulatedHour === null && simulatedDate === null) return now;
 
-  let year = now.getFullYear();
-  let month = now.getMonth() + 1;
-  let day = now.getDate();
-  let hourFloat = now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
-
-  if (tzOverride && (simulatedDate === null || simulatedHour === null)) {
-    try {
-      const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone: tzOverride,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hourCycle: 'h23',
-      }).formatToParts(now);
-      let zh = 0, zm = 0, zs = 0;
-      for (const p of parts) {
-        if (p.type === 'year') year = Number(p.value);
-        else if (p.type === 'month') month = Number(p.value);
-        else if (p.type === 'day') day = Number(p.value);
-        else if (p.type === 'hour') zh = Number(p.value) % 24;
-        else if (p.type === 'minute') zm = Number(p.value);
-        else if (p.type === 'second') zs = Number(p.value);
-      }
-      hourFloat = zh + zm / 60 + zs / 3600;
-    } catch {
-      // Invalid ?tz falls back to browser local date parts above.
-    }
-  }
-
-  if (simulatedDate !== null) {
-    year = simulatedDate.year;
-    month = simulatedDate.month;
-    day = simulatedDate.day;
-  }
-  if (simulatedHour !== null) {
-    hourFloat = simulatedHour;
-  }
+  const parts = getWallClockParts(now.getTime(), tzOverride ?? null);
+  const year = simulatedDate ? simulatedDate.year : parts.year;
+  const month = simulatedDate ? simulatedDate.month : parts.month;
+  const day = simulatedDate ? simulatedDate.day : parts.day;
+  const hourFloat = simulatedHour !== null
+    ? simulatedHour
+    : parts.hour + parts.minute / 60 + parts.second / 3600;
   return new Date(wallClockToUtcMs(year, month, day, hourFloat, tzOverride ?? null));
 }
 
@@ -279,6 +247,7 @@ await login.finish();
 const ui = mountProfileUi({
   config: CONFIG,
   instant: frozenT !== null,
+  hideHud,
   timeController,
 });
 
