@@ -659,10 +659,13 @@ body.no-hud #login-screen {
   pointer-events: none;
 }
 
-/* ---- Pixel-art terminal window ---- */
+/* ---- Pixel-art terminal window (constant size across commands) ---- */
 .term-win {
   pointer-events: auto;
+  display: flex;
+  flex-direction: column;
   width: min(420px, 100%);
+  height: min(352px, calc(100dvh - 96px));
   background: var(--term-bg);
   border: var(--u) solid var(--ui-border-outer);
   box-shadow:
@@ -693,6 +696,7 @@ body.no-hud #login-screen {
 
 /* Titleless window chrome with minimize control */
 .term-chrome {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -751,12 +755,37 @@ body.no-hud #login-screen {
   background: var(--ui-text);
 }
 
-/* ---- Terminal output body ---- */
+/* ---- Terminal output body (scrollable inside constant-size window) ---- */
 .term-body {
+  flex: 1;
+  min-height: 0;
   padding: 12px 14px 13px;
   font-size: 13px;
   line-height: 1.5;
   color: var(--ui-text);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-border-lo) transparent;
+}
+
+.term-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.term-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.term-body::-webkit-scrollbar-thumb {
+  background: var(--ui-border-lo);
+}
+
+.term-body::-webkit-scrollbar-thumb:hover {
+  background: var(--ui-accent);
+}
+
+.term-entry + .term-entry {
+  margin-top: 14px;
 }
 
 .term-cmd-line {
@@ -784,7 +813,8 @@ body.no-hud #login-screen {
   display: flex;
 }
 
-.term-link.term-stream.is-shown {
+.term-link.term-stream.is-shown,
+.term-ls-row.term-stream.is-shown {
   display: flex;
 }
 
@@ -963,9 +993,143 @@ body.no-hud #login-screen {
   font-weight: 700;
 }
 
-/* Closing idle prompt + blinking block cursor */
+/* ---- `ls -l` project listing (href directly on project name, no printed URL) ---- */
+.term-ls {
+  margin-top: 6px;
+}
+
+.term-ls-total {
+  font-size: 12px;
+  margin-bottom: 3px;
+}
+
+.term-ls-empty {
+  font-size: 12px;
+  padding: 2px 0;
+}
+
+.term-ls-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.term-ls-row {
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 4px;
+}
+
+.term-ls-perm {
+  flex: none;
+  font-size: 12px;
+  letter-spacing: -0.02em;
+}
+
+.term-ls-owner {
+  flex: none;
+  font-size: 12px;
+}
+
+.term-ls-name {
+  display: inline-block;
+  padding: 1px 5px;
+  margin: -1px -5px;
+  font-weight: 700;
+  text-decoration: none;
+  border: 2px solid transparent;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  outline: none;
+}
+
+.term-ls-name:hover,
+.term-ls-name:focus-visible {
+  color: #ffffff;
+  background: var(--term-row-hover);
+  border-color: var(--ui-border-lo);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.term-ls-name:active {
+  transform: translateY(1px);
+  background: var(--ui-btn-press);
+}
+
+/* ---- Interactive single-line prompt + inline shell autocomplete suggestions ---- */
 .term-prompt-idle {
   margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.term-prompt-idle::-webkit-scrollbar {
+  display: none;
+}
+
+.term-prompt-idle[hidden] {
+  display: none;
+}
+
+.term-history:empty + .term-prompt-idle {
+  margin-top: 0;
+}
+
+.term-prompt-prefix {
+  flex: none;
+}
+
+.term-ac {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.term-ac-item {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  font: 600 12px/1.3 "JetBrains Mono", ui-monospace, Consolas, monospace;
+  color: var(--ansi-dim);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  outline: none;
+  white-space: nowrap;
+}
+
+.term-ac-item.is-selected {
+  color: var(--ui-text-muted);
+  background: var(--ui-bg-solid);
+  border-color: var(--ui-border-lo);
+}
+
+.term-ac-item:hover,
+.term-ac-item:focus-visible {
+  color: var(--ansi-cyan);
+  background: var(--term-row-hover);
+  border-color: var(--ui-accent);
+}
+
+.term-ac-item:active {
+  transform: translateY(1px);
+  background: var(--ui-btn-press);
+}
+
+.term-ac-item:disabled {
+  opacity: 0.32;
+  cursor: default;
+  pointer-events: none;
 }
 
 .term-cursor {
@@ -1005,15 +1169,24 @@ body.no-hud #login-screen {
     align-items: center;
     padding: clamp(20px, 8vh, 140px) 12px 14px;
   }
+  .term-win {
+    height: min(376px, calc(100dvh - 88px));
+  }
   .term-body {
     padding: 11px 12px 12px;
     font-size: 12px;
   }
-  .term-link {
-    min-height: 38px;
+  .term-link,
+  .term-ls-row {
+    min-height: 36px;
   }
   .term-link-label {
     min-width: 58px;
+  }
+  .term-ac-item {
+    min-height: 28px;
+    padding: 2px 6px;
+    font-size: 11px;
   }
 }
 
@@ -1024,10 +1197,14 @@ body.no-hud #login-screen {
   }
   .term-win {
     width: min(500px, 100%);
+    height: 386px;
   }
   .term-body {
     padding: 14px 16px 15px;
     font-size: 14px;
+  }
+  .term-ac-item {
+    font-size: 13px;
   }
 }
 
@@ -1052,6 +1229,7 @@ body.no-hud #login-screen {
   }
   .term-win {
     width: min(460px, 100%);
+    height: min(260px, calc(100dvh - 44px));
   }
   .term-chrome {
     height: 24px;
@@ -1087,6 +1265,6 @@ body.no-hud #login-screen {
     margin-left: auto;
   }
   .term-prompt-idle {
-    display: none !important;
+    margin-top: 6px;
   }
 }

@@ -10,7 +10,7 @@ Guide for coding agents working in `aozora.one`.
 
 The codebase has a strict split between the **live browser runtime** and the **offline WebGL2 art pipeline**:
 
-- **Live browser runtime** (`index.html`, `styles.css`, `config.js`, `main.js`, `src/time.js`, `src/runtime.js`, `src/ui.js`):
+- **Live browser runtime** (`index.html`, `styles.css`, `config.js`, `main.js`, `src/time.js`, `src/runtime.js`, `src/commands.js`, `src/ui.js`):
   - Pure static ES modules with zero external runtime dependencies and no bundler.
   - **NEVER import `engine/pixelcore.js`, `src/moods.js`, or `src/scene.js` from any live runtime file.** Importing the offline engine into the live bundle defeats instant startup and pulls WebGL2 baking code into the browser.
   - Composites pre-rendered, palette-snapped PNG layers from `assets/moods/<mood>/` onto a 2D canvas.
@@ -22,13 +22,14 @@ The codebase has a strict split between the **live browser runtime** and the **o
 
 | Path | Role |
 |---|---|
-| `config.js` | User-editable profile strings, links, copy-to-clipboard items, time-of-day schedule, UI labels, and behavior toggles. |
+| `config.js` | User-editable profile strings, links, copy-to-clipboard items, `projects` list for `ls -l`, time-of-day schedule, UI labels, and behavior toggles. |
 | `index.html` | Static entry document (`#canvas-wrap`, `#view`, `#profile-overlay`, `#login-screen`, `#err`). |
-| `styles.css` | Pixel-art desktop bar, recessed system tray, tray popover menu, terminal window, login screen, and responsive layout rules synced to `--ui-*` CSS variables. |
+| `styles.css` | Pixel-art desktop bar, recessed system tray, tray popover menu, scrollable terminal window, `ls -l` rows, shell autocomplete menu, login screen, and responsive layout rules synced to `--ui-*` CSS variables. |
 | `main.js` | Entry point: resolves initial time-of-day mood, applies immediate fallback theme tokens, mounts login screen, lazily loads only the active mood pack, starts the canvas runtime, syncs local clock boundaries in `auto` mode, and exposes `window.__aozora`. |
 | `src/time.js` | Shared zero-dependency time-of-day definitions (`MOOD_IDS`, `DEFAULT_SCHEDULE`, `MOOD_PRESETS`, `resolveMoodForHour`, `resolveMoodForDate`, `isValidMoodId`). Single source of truth for UI theme tokens shared between live runtime (`main.js`) and offline exporter (`src/moods.js`). |
 | `src/runtime.js` | 2D Canvas compositor, integer pixel scaling (`computeViewportLayout`), lazy mood pack loader (`loadMoodPack`) with in-memory cache (`packCache`) and in-flight promise deduplication (`pendingLoads`), race-safe `setMood()`, and mood-aware live animations (stars, birds, clouds, beacons, glints, steam, distant shuttle, commuter train + headlight beam, swaying catenary wires, wind-swayed tree canopies). |
-| `src/ui.js` | Pixel-art OS login screen (`mountLoginScreen`), desktop top bar, terminal window with streaming boot reveal & clipboard copy rows, 16×16 integer-rect crispEdges SVG icon library, and accessible system tray time-of-day popover (`mountProfileUi`). |
+| `src/commands.js` | Extensible zero-dependency terminal command registry (`createCommandRegistry`: `whoami`, `ls -l` rendering `CONFIG.projects` with `href` on each project name, and `clear`). |
+| `src/ui.js` | Pixel-art OS login screen (`mountLoginScreen`), desktop top bar, constant-size scrollable terminal runner with streaming output, delegated clipboard copy, single-line inline autocomplete suggestions after the prompt, 16×16 integer-rect crispEdges SVG icon library, and accessible system tray time-of-day popover (`mountProfileUi`). |
 | `src/moods.js` | Offline WebGL2 lighting, haze, celestial flags, activity flags, material ramps, and ≤ 256-color palette builders for `dawn`, `day`, `dusk`, and `night`. |
 | `src/scene.js` | Procedural 7-plane (`sky`, `bg4`, `bg3`, `bg2`, `trees`, `bg1`, `surface`/`viaduct` + `train`, `fore`) 1280×560 panoramic Tokyo cityscape with 16 s seamless loop (`LOOP_T = 16`). |
 | `scripts/export-layers.mjs` | Offline headless Chrome exporter (`--mood <id[,id...]>`, `--all`, `--w`, `--h`, `--seed`). Zero external npm dependencies (includes built-in PNG codec & CDP WebSocket client). |
@@ -69,7 +70,7 @@ uv run python -m http.server 3000
 - `window.__aozora.setMood('dawn' | 'day' | 'dusk' | 'night' | 'auto')`
 - `window.__aozora.getTimeState()` — `{ mode, moodId, autoMoodId, loadingMoodId, loadedMoods }`
 - `window.__aozora.isMoodLoaded(id)` / `window.__aozora.getLoadedMoods()`
-- `window.__aozora.ui` — `minimize()`, `restore()`, `openTimeMenu()`, `closeTimeMenu()`, `isTimeMenuOpen()`, `isMinimized()`
+- `window.__aozora.ui` — `minimize()`, `restore()`, `openTimeMenu()`, `closeTimeMenu()`, `isTimeMenuOpen()`, `isMinimized()`, `runCommand(cmd, opts)`, `getCommands()`, `clear()`
 
 ### Re-exporting pre-lit mood layers
 

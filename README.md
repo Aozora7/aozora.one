@@ -10,7 +10,7 @@ Designed to work cleanly on GitHub Pages with no build step: the live site compo
 - **Desktop system tray switcher** — a pixel-art time-of-day icon sits beside the clock in the top desktop bar, opening a compact tray menu to switch between `auto` and any manual mood (`dawn`, `day`, `dusk`, `night`).
 - **Lazy asset loading & caching** — only the active mood's PNG layer pack is downloaded on initial page load; other moods are fetched on demand when selected and cached in memory for instant reuse.
 - **Single-file configuration** — edit [`config.js`](config.js) to change every visible string, link, time-of-day schedule boundary, tooltip, ARIA label, and UI toggle.
-- **Pixel-art terminal UI** — streams a quick boot command with ANSI-styled profile info, 16×16 pixel link icons, a minimize button (`—` or `Escape`), and a top desktop bar chip to restore the window.
+- **Interactive pixel-art terminal UI** — streams boot and interactive commands (`whoami`, `ls -l` for projects, `clear`) inside a constant-size scrollable terminal with inline single-line autocomplete suggestions after the prompt, ANSI-styled profile info, 16×16 pixel link icons, a minimize button (`—` or `Escape`), and a top desktop bar chip to restore the window.
 - **Layered animated cityscape** — drifting clouds, moon & twinkling stars at night, animated commuter train with headlight glow across an elevated viaduct, swaying utility wires, and subtle environmental motion on a 16-second seamless loop.
 - **Responsive framing** — consistent integer pixel scaling from ultrawide (`3440×1440`) and desktop (`2560×1440`) to desktop portrait (`1440×2560`) and mobile phones.
 - **Zero runtime dependencies** — plain ES modules, static assets, and `.nojekyll` included for GitHub Pages.
@@ -24,6 +24,7 @@ Open [`config.js`](config.js) and edit the `CONFIG` object:
 - `profile` — `name`, `host`, optional `handle` and `bio` (set either to `''` to hide), and the terminal `command`.
 - `links` — array of `{ id, label, meta, icon, href }` or `{ id, label, meta, icon, copy }` items. Set `href` to open a URL/`mailto:` link, or set `copy` (a string, or `true` to copy `meta`) to render a click-to-copy button with `[copy]` / `[copied!]` terminal feedback. Built-in 16×16 pixel icon keys:
   `github`, `twitter`, `x`, `mail`, `globe`, `discord`, `bluesky`, `blog`, `rss`.
+- `projects` — array of `{ name, href }` entries listed by the `ls -l` terminal command (`drwxr-xr-x <user> <name>` with `href` linked directly on the project name).
 - `labels` — all visible field keys (`user`, `handle`, `bio`, `links`), tray switcher labels, tooltips, and accessibility labels.
 - `behavior` — toggles for `showClock`, `showTimeSwitch`, `loginScreen`, `bootAnimation`, and `startMinimized`.
 
@@ -100,7 +101,8 @@ Additional moods can be switched dynamically via the desktop tray icon, `?mood=<
 ├── src/
 │   ├── time.js                # Zero-dependency time-of-day schedule & lightweight UI theme presets
 │   ├── runtime.js             # Lightweight 2D canvas cityscape compositor & lazy mood pack cache
-│   ├── ui.js                  # Terminal window, 16x16 pixel icons, desktop bar & tray switcher
+│   ├── commands.js            # Extensible terminal command registry (whoami, ls -l, clear)
+│   ├── ui.js                  # Terminal window, autocomplete runner, 16x16 pixel icons & tray switcher
 │   ├── scene.js               # Procedural pixel-art cityscape definition (offline export only)
 │   └── moods.js               # Full pixelcore lighting & palette presets (offline export only)
 ├── scripts/
