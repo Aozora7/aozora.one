@@ -157,47 +157,60 @@ function paintCumulusCluster(pb, blocks, cloudRamp, seed = 1, opts = {}) {
 }
 
 /**
- * Paint a crisp pixel-art crescent moon with a subtle stepped moonlight halo on the sky plane.
+ * Paint a crisp pixel-art crescent moon with a tight, ordered-dithered moonlight glow on the sky plane.
+ * Uses a 4x4 Bayer threshold matrix so the faint corona steps smoothly into the night sky without solid rings.
  * @param {any} pb @param {number} cx @param {number} cy @param {number} r @param {any} R
  */
 function paintPixelMoon(pb, cx, cy, r, R) {
-  const outerR = r + 10;
-  const x0 = Math.max(0, Math.floor(cx - outerR));
-  const x1 = Math.min(pb.w - 1, Math.ceil(cx + outerR));
-  const y0 = Math.max(0, Math.floor(cy - outerR));
-  const y1 = Math.min(pb.h - 1, Math.ceil(cy + outerR));
+  const cutX = cx - Math.round(r * 0.46);
+  const cutY = cy - Math.round(r * 0.20);
+  const cutR = r * 0.88;
 
-  // Stepped 2 px quantized soft halo rings behind the crescent
+  // Classic 4x4 Bayer ordered dither matrix normalized to (0, 1)
+  const BAYER4 = [
+    [0, 8, 2, 10],
+    [12, 4, 14, 6],
+    [3, 11, 1, 9],
+    [15, 7, 13, 5],
+  ];
+
+  // Tight, subtle ordered-dithered corona biased toward the lit crescent limb (no thick solid halo rings)
+  const glowPad = 7;
+  const x0 = Math.max(0, Math.floor(cx - r - glowPad));
+  const x1 = Math.min(pb.w - 1, Math.ceil(cx + r + glowPad));
+  const y0 = Math.max(0, Math.floor(cy - r - glowPad));
+  const y1 = Math.min(pb.h - 1, Math.ceil(cy + r + glowPad));
+
   pb.brush({ z: 1.0, occ: 0, emis: 0, nx: 0, ny: 0 });
-  for (let y = y0 & ~1; y <= y1; y += 2) {
-    for (let x = x0 & ~1; x <= x1; x += 2) {
-      const dx = x + 1 - cx;
-      const dy = y + 1 - cy;
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const dx = x - cx;
+      const dy = y - cy;
       const d = Math.hypot(dx, dy);
-      if (d <= r + 9 && d > r + 4) {
-        pb.rect(x, y, 2, 2, R.cloud[3]);
-      } else if (d <= r + 4 && d > r) {
-        pb.rect(x, y, 2, 2, R.cloud[4]);
+      if (d <= r || d > r + glowPad) continue;
+
+      // Bias glow intensity toward the lit lower-right crescent limb and fade cleanly to 0 at edge
+      const limbDot = (dx * 0.78 + dy * 0.45) / Math.max(1, d);
+      const limbBias = Math.max(0.18, Math.min(1.0, 0.52 + limbDot * 0.55));
+      const radial = 1 - (d - r) / glowPad;
+      const strength = radial * radial * limbBias * 0.68;
+      const threshold = (BAYER4[y & 3][x & 3] + 0.5) / 16;
+
+      if (strength > threshold) {
+        pb.rect(x, y, 1, 1, radial > 0.55 && limbBias > 0.6 ? R.cloud[3] : R.cloud[2]);
       }
     }
   }
 
-  // Crisp waxing crescent body (moon circle minus offset shadow disc)
-  const cutX = cx - Math.round(r * 0.48);
-  const cutY = cy - Math.round(r * 0.22);
-  const cutR = r * 0.88;
+  // Crisp waxing crescent body (clean dark sky inside the concave curve — zero fake full-disc ring)
   for (let y = Math.max(0, cy - r); y <= Math.min(pb.h - 1, cy + r); y++) {
     for (let x = Math.max(0, cx - r); x <= Math.min(pb.w - 1, cx + r); x++) {
       const d1 = Math.hypot(x - cx, y - cy);
       if (d1 > r) continue;
       const d2 = Math.hypot(x - cutX, y - cutY);
-      if (d2 < cutR) {
-        // Subtle dark earthshine disc
-        if (d1 < r - 1) pb.rect(x, y, 1, 1, R.cloud[2]);
-        continue;
-      }
+      if (d2 < cutR) continue;
       const litEdge = d2 > cutR + 1.4 && x >= cx - 1;
-      pb.brush({ z: 1.0, occ: 0, emis: litEdge ? 82 : 54, nx: 0, ny: 0 });
+      pb.brush({ z: 1.0, occ: 0, emis: litEdge ? 76 : 48, nx: 0, ny: 0 });
       pb.rect(x, y, 1, 1, litEdge ? R.windowLit[2] : R.cloud[6]);
     }
   }

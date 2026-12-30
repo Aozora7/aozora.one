@@ -6,11 +6,11 @@
     1280,
     560
   ],
-  "skyZenith": "#191844",
+  "skyZenith": "#141d3c",
   "skyDeepRgb": [
-    14,
     12,
-    42
+    18,
+    44
   ],
   "celestial": {
     "stars": true,
@@ -22,32 +22,32 @@
     "cloudPuffs": true
   },
   "activity": {
-    "trainHeadlightGlow": 0.55,
+    "trainHeadlightGlow": 0.58,
     "distantTrainLit": true,
     "nightTwinkle": false,
-    "steamAlpha": 0.4
+    "steamAlpha": 0.38
   },
   "ui": {
-    "bg": "rgba(24, 15, 34, 0.94)",
-    "bgSolid": "#180f22",
-    "chrome": "#281838",
-    "barBg": "rgba(24, 15, 34, 0.90)",
-    "panelInner": "#2c1b3e",
-    "borderOuter": "#110a1a",
-    "borderHi": "#f8aa6c",
-    "borderLo": "#5a325c",
-    "text": "#fef4ec",
-    "textMuted": "#d4adc2",
-    "accent": "#f28c58",
-    "accentHi": "#ffd28e",
-    "accentWarm": "#f05458",
-    "btnBg": "#2e1c40",
-    "btnHover": "#442a5c",
-    "btnPress": "#1f122c",
-    "rowHover": "rgba(242, 140, 88, 0.20)",
-    "shadow": "rgba(12, 6, 20, 0.64)",
-    "loginBg": "#150d22",
-    "loginGlow": "rgba(218, 96, 86, 0.26)"
+    "bg": "rgba(15, 20, 38, 0.94)",
+    "bgSolid": "#0f1426",
+    "chrome": "#1b2340",
+    "barBg": "rgba(15, 20, 38, 0.91)",
+    "panelInner": "#1f2848",
+    "borderOuter": "#080c18",
+    "borderHi": "#f4be7a",
+    "borderLo": "#3e4a70",
+    "text": "#faf4ec",
+    "textMuted": "#b6bed4",
+    "accent": "#f0a660",
+    "accentHi": "#ffd89a",
+    "accentWarm": "#eb5850",
+    "btnBg": "#20294a",
+    "btnHover": "#303d68",
+    "btnPress": "#141a30",
+    "rowHover": "rgba(240, 166, 96, 0.18)",
+    "shadow": "rgba(6, 9, 20, 0.66)",
+    "loginBg": "#0e1428",
+    "loginGlow": "rgba(224, 152, 92, 0.22)"
   },
   "parallax": {
     "sky": 0.05,
@@ -565,52 +565,52 @@
   ],
   "colors": {
     "signal": [
-      16008770,
-      16762442,
-      4776066,
-      16773316,
-      3441372
+      15222854,
+      16762958,
+      4643970,
+      16773832,
+      3310300
     ],
     "cloud": [
-      3941460,
-      6435944,
-      10111598,
-      13921896,
-      15768676,
-      16566396,
-      16772788
+      3424104,
+      5398152,
+      8814748,
+      14657662,
+      15777410,
+      16505490,
+      16773826
     ],
     "steel": [
-      1052190,
-      1907248,
-      3156293,
-      4800093,
-      6969463,
-      9664913,
-      12623528
+      790558,
+      1449264,
+      2371142,
+      3621985,
+      5267326,
+      7372957,
+      10266814
     ],
     "train": [
-      3025474,
-      4998496,
-      7366015,
-      10193564,
-      13284021,
-      15915720
+      2238782,
+      3621467,
+      5464186,
+      7766682,
+      10594743,
+      13947596
     ],
     "stripe": [
-      1455724,
-      2383016,
-      4753620,
-      8961780
+      1192550,
+      1988258,
+      3965648,
+      8173810
     ],
     "windowLit": [
-      16769150,
-      16754764,
-      16773826,
-      9624824
+      16769668,
+      16756046,
+      16774090,
+      9232634
     ]
   },
-  "exportedAt": "2026-12-30T02:53:49.490Z",
+  "exportedAt": "2026-12-30T03:05:38.182Z",
   "layers": {
     "sky": {
       "file": "sky.png",
@@ -619,7 +619,7 @@
       "w": 1280,
       "h": 560,
       "parallax": 0.05,
-      "bytes": 11992
+      "bytes": 11879
     },
     "bg4": {
       "file": "bg4.png",
@@ -628,7 +628,7 @@
       "w": 1280,
       "h": 211,
       "parallax": 0.25,
-      "bytes": 23862
+      "bytes": 24783
     },
     "bg3": {
       "file": "bg3.png",
@@ -637,7 +637,7 @@
       "w": 1280,
       "h": 194,
       "parallax": 0.375,
-      "bytes": 60650
+      "bytes": 59023
     },
     "bg2": {
       "file": "bg2.png",
@@ -646,7 +646,7 @@
       "w": 1280,
       "h": 123,
       "parallax": 0.5,
-      "bytes": 50493
+      "bytes": 45185
     },
     "trees": {
       "file": "trees.png",
@@ -655,7 +655,7 @@
       "w": 1280,
       "h": 86,
       "parallax": 0.625,
-      "bytes": 6742
+      "bytes": 6489
     },
     "bg1": {
       "file": "bg1.png",
@@ -664,7 +664,7 @@
       "w": 1280,
       "h": 77,
       "parallax": 0.75,
-      "bytes": 22689
+      "bytes": 23907
     },
     "viaduct_back": {
       "file": "viaduct_back.png",
@@ -673,7 +673,7 @@
       "w": 1280,
       "h": 54,
       "parallax": 1,
-      "bytes": 3502
+      "bytes": 3610
     },
     "viaduct_front": {
       "file": "viaduct_front.png",
@@ -682,7 +682,7 @@
       "w": 1280,
       "h": 49,
       "parallax": 1,
-      "bytes": 1772
+      "bytes": 1798
     },
     "train": {
       "file": "train.png",
@@ -691,7 +691,7 @@
       "w": 238,
       "h": 25,
       "parallax": 1,
-      "bytes": 1206
+      "bytes": 1125
     },
     "fore": {
       "file": "fore.png",
@@ -700,7 +700,7 @@
       "w": 1280,
       "h": 27,
       "parallax": 1.1,
-      "bytes": 581
+      "bytes": 632
     }
   }
 }

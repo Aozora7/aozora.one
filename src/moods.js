@@ -189,15 +189,15 @@ export const MOODS = {
   dusk: {
     id: /** @type {const} */ ('dusk'),
     label: 'Golden Dusk',
-    zenithStops: [0x151438, 0x1d1a48, 0x26205a],
+    zenithStops: [0x111a38, 0x162248, 0x1d2d5c],
     skyZenith: MOOD_PRESETS.dusk.skyZenith,
-    skyDeepRgb: [14, 12, 42],
-    // Makoto Shinkai golden-hour / tasogare twilight: deep royal indigo -> plum-violet -> crimson-coral -> blazing tangerine-gold
-    skyStops: [0x26205a, 0x482b6c, 0x7e3772, 0xc24c62, 0xea7a4a, 0xf8b65c, 0xfde294],
+    skyDeepRgb: [12, 18, 44],
+    // Clean blue-hour-to-golden-hour Tokyo sunset: deep twilight cobalt -> slate indigo -> warm amber-apricot -> glowing sunset gold horizon
+    skyStops: [0x1d2d5c, 0x314578, 0x565f8c, 0xb07c72, 0xe29e62, 0xf6c46e, 0xfee49e],
     skyBandCount: 11,
-    skyGlow: { xFrac: 0.70, yOff: 64, rFrac: 0.68, steps: 2 },
-    rimColor: 0xffa858,
-    rimScale: 1.15,
+    skyGlow: { xFrac: 0.72, yOff: 68, rFrac: 0.62, steps: 2 },
+    rimColor: 0xffd07a,
+    rimScale: 0.98,
     celestial: {
       stars: true,
       starCount: 20,
@@ -208,66 +208,66 @@ export const MOODS = {
       cloudPuffs: true,
     },
     ramps: {
-      // Clouds: rich twilight plum-violet shadow undersides -> crimson-coral mid -> molten amber-gold sunlit edges
-      cloud:    rampFrom([0x3c2454, 0x623468, 0x9a4a6e, 0xd46e68, 0xf09c64, 0xfcc87c, 0xffeeb4], 7),
-      // Glass towers: deep twilight violet-indigo shade -> smoky purple-steel -> blazing orange-gold sunset reflections
-      glass:    rampFrom([0x16142c, 0x282246, 0x423460, 0x6c4c74, 0xa86e7c, 0xe6a682], 7),
-      // Concrete & mixed-use walls bathed in warm sunset orange vs deep twilight plum shadows
-      concrete: rampFrom([0x1e182c, 0x382c44, 0x5c465c, 0x8e6870, 0xc49482, 0xf0c6a2], 7),
-      // Terracotta & warm stucco glowing warmly in magic hour
-      warmWall: rampFrom([0x341624, 0x642a34, 0x9c463e, 0xd06e4e, 0xee9c68, 0xfcd294], 6),
-      // Deep evening crimson-orange Tokyo Tower
-      towerRed: rampFrom([0x4c1220, 0x8e202c, 0xd83c34, 0xff7048], 5),
-      // Sunset-lit foliage: deep purple-teal shade -> rich olive-emerald -> warm golden-amber leaf tips
-      foliage:  rampFrom([0x101c28, 0x1c3a36, 0x34663c, 0x6c963c, 0xb2b846, 0xe4d468], 6),
-      // Dark twilight steel viaduct & railing
-      steel:    rampFrom([0x100e1e, 0x201c34, 0x38304e, 0x5a4c6c, 0x8a728c, 0xc09ea8], 7),
-      // Commuter train catching warm golden sunset light
-      train:    rampFrom([0x2e2a42, 0x544c68, 0x84768e, 0xc0a8b0, 0xf2dac8], 6),
-      // Train blue stripe shifted slightly deeper in twilight
-      stripe:   rampFrom([0x16366c, 0x245ca8, 0x4888d4, 0x88bef4], 4),
-      // Glass windows reflecting sunset amber & dusk indigo
-      windowDk: rampFrom([0x18142c, 0x30244a, 0x68446c, 0xd88878], 4),
-      // Warm tungsten golden, amber, soft ivory & subtle cyan office windows turning on at dusk
-      windowLit: [0xffe07e, 0xffa84c, 0xfff2c2, 0x92dcf8],
+      // Clouds: cool twilight slate-blue undersides -> clean warm honey-apricot interior -> luminous sunset-gold crests (zero red mud)
+      cloud:    rampFrom([0x343f68, 0x525e88, 0x86809c, 0xdfa87e, 0xf0be82, 0xfbda92, 0xfff2c2], 7),
+      // Glass towers: cool deep twilight slate-navy bodies for bold silhouette contrast against the bright warm sunset sky & clouds!
+      glass:    rampFrom([0x101628, 0x1a243e, 0x283658, 0x3d4e74, 0x5c6e92, 0x8c9cb6], 7),
+      // Concrete & mixed-use blocks: cool dusk charcoal-slate shadows with subtle warm golden grazing highlights
+      concrete: rampFrom([0x161b2c, 0x262e44, 0x3d465e, 0x5e677e, 0x888f9e, 0xc2bea8], 7),
+      // Terracotta & warm stucco deepened into cool evening umber so facades never blend into the amber horizon
+      warmWall: rampFrom([0x241826, 0x422b38, 0x6a444a, 0x946258, 0xbe8a70, 0xe4b892], 6),
+      // Crisp deep vermilion Tokyo Tower standing out sharply against pale golden clouds
+      towerRed: rampFrom([0x401420, 0x7a222c, 0xbc3c38, 0xe86c4e], 5),
+      // Grounded twilight foliage: deep cool pine-teal shade -> rich dusk emerald -> muted olive-gold sunlit tips
+      foliage:  rampFrom([0x0c1a26, 0x163438, 0x265842, 0x508244, 0x88a852, 0xc2ca72], 6),
+      // Cool twilight steel viaduct & foreground safety railing
+      steel:    rampFrom([0x0c101e, 0x182034, 0x2a3550, 0x445372, 0x687896, 0x9ca8be], 7),
+      // Commuter train cool evening silver catching warm sunset top edge
+      train:    rampFrom([0x22293e, 0x3d4862, 0x62708a, 0x949fb2, 0xd4d2cc], 6),
+      // Crisp dusk aozora livery stripe
+      stripe:   rampFrom([0x123266, 0x1e56a2, 0x3c82d0, 0x7cb8f2], 4),
+      // Dark twilight glass windows (unlit) contrasting with glowing tungsten panes
+      windowDk: rampFrom([0x101628, 0x1e2a46, 0x3c4e72, 0x8c8a9e], 4),
+      // Warm tungsten golden, amber, soft ivory & subtle cyan office windows popping against cool dusk facades
+      windowLit: [0xffe284, 0xffad4e, 0xfff3ca, 0x8ce0fa],
       // Vivid sign accents: [crimson, golden-yellow, emerald, warm-cream, cobalt-sign]
-      signal:   [0xf44642, 0xffc64a, 0x48e082, 0xfff0c4, 0x3482dc],
+      signal:   [0xe84846, 0xffc84e, 0x46dc82, 0xfff2c8, 0x3282dc],
     },
     haze: {
-      color: 0x9c566e,
-      from: 0.08,
-      to: 0.34,
+      color: 0x5c648c,
+      from: 0.05,
+      to: 0.26,
       daylight: false,
     },
     light: {
-      azimuth: 66,
-      elevation: 15,
+      azimuth: 64,
+      elevation: 18,
       behind: false,
-      sunColor: [1.0, 0.62, 0.36],
-      sunIntensity: 1.32,
-      ambientNear: [0.13, 0.09, 0.19],
-      ambientFar: [0.24, 0.15, 0.27],
-      giSky: [0.11, 0.08, 0.16],
-      fogNear: hexToLinear(0x6e3a5c),
-      fogFar: hexToLinear(0x9c566e),
-      fogDensity: 0.52,
-      cloudCookie: { kind: 'cloud', contrast: 0.18, scale: 220, speed: 5, far: 0.30 },
+      sunColor: [1.0, 0.78, 0.50],
+      sunIntensity: 0.94,
+      ambientNear: [0.09, 0.11, 0.20],
+      ambientFar: [0.16, 0.18, 0.29],
+      giSky: [0.08, 0.10, 0.19],
+      fogNear: hexToLinear(0x3a4468),
+      fogFar: hexToLinear(0x646890),
+      fogDensity: 0.44,
+      cloudCookie: { kind: 'cloud', contrast: 0.14, scale: 220, speed: 5, far: 0.26 },
       litClamp: 1.0,
-      bloom: { threshold: 0.86, intensity: 1.15, radius: 7, halo: 0 },
-      grade: { exposure: 1.04, contrast: 1.08, saturation: 1.18 },
+      bloom: { threshold: 0.86, intensity: 1.10, radius: 7, halo: 0 },
+      grade: { exposure: 1.0, contrast: 1.08, saturation: 1.08 },
     },
     activity: {
-      litWindowShare: 0.34,
-      windowEmis: 108,
-      trainHeadlightIntensity: 0.85,
-      trainInteriorEmis: 106,
-      trainHeadlightGlow: 0.55,
+      litWindowShare: 0.36,
+      windowEmis: 112,
+      trainHeadlightIntensity: 0.88,
+      trainInteriorEmis: 110,
+      trainHeadlightGlow: 0.58,
       beaconEmis: 124,
       signalEmis: 118,
-      towerGlowEmis: 98,
+      towerGlowEmis: 102,
       distantTrainLit: true,
       nightTwinkle: false,
-      steamAlpha: 0.40,
+      steamAlpha: 0.38,
     },
     ui: MOOD_PRESETS.dusk.ui,
   },
