@@ -1,10 +1,11 @@
 // @ts-check
 /**
- * Pixel-art terminal profile window + minimal desktop top bar (minimize / restore).
+ * Pixel-art terminal profile window + minimal desktop top bar (minimize / restore + system tray time switch).
  *
- * All visible strings, links, and toggles come from `../config.js`.
+ * All visible strings, links, schedule hints, and toggles come from `../config.js`.
  */
 import { CONFIG } from '../config.js';
+import { MOOD_IDS, DEFAULT_SCHEDULE, formatScheduleHour } from './time.js';
 
 /** 16x16 pixel-grid SVG icons (integer rects only, crispEdges). @type {Record<string, string>} */
 const PIXEL_ICONS = {
@@ -61,8 +62,8 @@ const PIXEL_ICONS = {
     <rect x="4" y="3" width="8" height="1"/>
     <rect x="2" y="4" width="12" height="7"/>
     <rect x="3" y="11" width="3" height="2"/><rect x="10" y="11" width="3" height="2"/>
-    <rect x="5" y="6" width="2" height="2" fill="var(--term-bg-solid)"/>
-    <rect x="9" y="6" width="2" height="2" fill="var(--term-bg-solid)"/>
+    <rect x="5" y="6" width="2" height="2" fill="var(--ui-bg-solid)"/>
+    <rect x="9" y="6" width="2" height="2" fill="var(--ui-bg-solid)"/>
   `,
   bluesky: `
     <rect x="2" y="3" width="3" height="2"/><rect x="11" y="3" width="3" height="2"/>
@@ -84,14 +85,59 @@ const PIXEL_ICONS = {
     <rect x="3" y="2" width="8" height="2"/><rect x="10" y="4" width="2" height="3"/>
     <rect x="11" y="7" width="2" height="6"/>
   `,
+  /* ---- Time-of-day system tray pixel icons ---- */
+  dawn: `
+    <rect x="7" y="1" width="2" height="1"/>
+    <rect x="6" y="2" width="4" height="1"/>
+    <rect x="7" y="3" width="2" height="2"/>
+    <rect x="6" y="7" width="4" height="1"/>
+    <rect x="5" y="8" width="6" height="2"/>
+    <rect x="2" y="6" width="2" height="2"/><rect x="12" y="6" width="2" height="2"/>
+    <rect x="1" y="11" width="14" height="2"/>
+  `,
+  day: `
+    <rect x="7" y="1" width="2" height="3"/><rect x="7" y="12" width="2" height="3"/>
+    <rect x="1" y="7" width="3" height="2"/><rect x="12" y="7" width="3" height="2"/>
+    <rect x="3" y="3" width="2" height="2"/><rect x="11" y="3" width="2" height="2"/>
+    <rect x="3" y="11" width="2" height="2"/><rect x="11" y="11" width="2" height="2"/>
+    <rect x="6" y="5" width="4" height="6"/>
+    <rect x="5" y="6" width="6" height="4"/>
+  `,
+  dusk: `
+    <rect x="6" y="5" width="4" height="1"/>
+    <rect x="5" y="6" width="6" height="2"/>
+    <rect x="2" y="7" width="2" height="1"/><rect x="12" y="7" width="2" height="1"/>
+    <rect x="1" y="9" width="14" height="2"/>
+    <rect x="3" y="12" width="10" height="1"/>
+    <rect x="5" y="14" width="6" height="1"/>
+  `,
+  night: `
+    <rect x="6" y="2" width="4" height="1"/>
+    <rect x="4" y="3" width="4" height="1"/>
+    <rect x="3" y="4" width="4" height="2"/>
+    <rect x="2" y="6" width="4" height="4"/>
+    <rect x="3" y="10" width="5" height="1"/>
+    <rect x="4" y="11" width="6" height="1"/>
+    <rect x="5" y="12" width="6" height="1"/>
+    <rect x="7" y="13" width="3" height="1"/>
+    <rect x="11" y="3" width="2" height="2"/>
+  `,
+  clock: `
+    <rect x="5" y="2" width="6" height="1"/><rect x="5" y="13" width="6" height="1"/>
+    <rect x="3" y="3" width="2" height="1"/><rect x="11" y="3" width="2" height="1"/>
+    <rect x="3" y="12" width="2" height="1"/><rect x="11" y="12" width="2" height="1"/>
+    <rect x="2" y="4" width="1" height="8"/><rect x="13" y="4" width="1" height="8"/>
+    <rect x="7" y="4" width="2" height="5"/>
+    <rect x="7" y="7" width="4" height="2"/>
+  `,
 };
 
 const LINK_ACCENTS = ['ansi-cyan', 'ansi-green', 'ansi-yellow', 'ansi-magenta', 'ansi-blue'];
 
-/** @param {string} key */
-function iconSvg(key) {
+/** @param {string} key @param {string} [cls] */
+function iconSvg(key, cls = 'term-icon') {
   const body = PIXEL_ICONS[key] ?? PIXEL_ICONS.globe;
-  return `<svg class="term-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${body}</svg>`;
+  return `<svg class="${cls}" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${body}</svg>`;
 }
 
 /** @param {string} s */
@@ -219,15 +265,10 @@ export function mountLoginScreen(opts = {}) {
     if (statusText) statusEl.textContent = statusText;
   }
 
-  /**
-   * Mark session ready, keep a brief crisp beat so cached loads don't look like a 1-frame flash,
-   * then fade out in retro pixel steps to reveal the live cityscape.
-   */
   async function finish() {
     setProgress(1, labels.loginStatusReady || 'session ready');
     host.classList.add('is-ready');
 
-    // Keep total visible time at least ~240 ms so fast cached loads feel intentional, not flickery
     const elapsed = performance.now() - mountedAt;
     const holdMs = Math.max(110, 260 - elapsed);
     await new Promise((r) => window.setTimeout(r, holdMs));
@@ -242,13 +283,26 @@ export function mountLoginScreen(opts = {}) {
 }
 
 /**
- * Mount the desktop top bar + pixel-art terminal profile window.
- * @param {{ config?: typeof CONFIG, instant?: boolean }} [opts]
+ * Mount the desktop top bar (with system tray time-of-day switcher & clock) + pixel-art terminal profile window.
+ * @param {{
+ *   config?: typeof CONFIG,
+ *   instant?: boolean,
+ *   timeController?: {
+ *     getState: () => { mode: 'auto' | 'manual', moodId: string, autoMoodId: string, loadingMoodId: string | null },
+ *     select: (target: any) => Promise<any>,
+ *     subscribe: (fn: () => void) => () => void,
+ *   } | null
+ * }} [opts]
  */
 export function mountProfileUi(opts = {}) {
   const cfg = opts.config ?? CONFIG;
   const { site, profile, links, labels, behavior } = cfg;
+  const schedule = { ...DEFAULT_SCHEDULE, ...(cfg.timeOfDay?.schedule || {}) };
+  const moodLabels = labels.moodLabels || { dawn: 'dawn', day: 'day', dusk: 'dusk', night: 'night' };
   const instant = Boolean(opts.instant || !behavior.bootAnimation);
+  const timeCtrl = opts.timeController ?? null;
+  const showTimeSwitch = Boolean(behavior.showTimeSwitch !== false && timeCtrl);
+  const showClock = Boolean(behavior.showClock);
 
   if (typeof document === 'undefined') return null;
   const host = document.getElementById('profile-overlay');
@@ -306,6 +360,63 @@ export function mountProfileUi(opts = {}) {
   }).join('');
 
   const finalStep = links.length + 4;
+  const initTime = timeCtrl ? timeCtrl.getState() : { mode: 'auto', moodId: 'day', autoMoodId: 'day', loadingMoodId: null };
+
+  const trayMoodOptionsHtml = MOOD_IDS.map((id) => {
+    const lbl = moodLabels[id] || id;
+    const hourStr = formatScheduleHour(schedule[id]);
+    return `
+      <button type="button" class="tray-opt" role="menuitemradio" data-time-opt="${id}" aria-checked="false">
+        <span class="tray-opt-led" aria-hidden="true"></span>
+        <span class="tray-opt-icon tray-mood-${id}" aria-hidden="true">${iconSvg(id, 'tray-icon')}</span>
+        <span class="tray-opt-label">${esc(lbl)}</span>
+        <span class="tray-opt-meta" data-opt-meta="${id}">${esc(hourStr)}</span>
+      </button>
+    `;
+  }).join('');
+
+  const trayAreaHtml = (showTimeSwitch || showClock) ? `
+    <div class="desk-right">
+      <div class="desk-tray" id="desk-tray">
+        ${showTimeSwitch ? `
+          <button
+            type="button"
+            class="desk-tray-btn"
+            id="desk-time-btn"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="tray-time-menu"
+            aria-label="${esc(labels.timeTrayAriaLabel || 'Time of day switcher')}"
+            title="${esc(labels.timeTrayTitle || 'Switch time of day')}"
+          >
+            <span class="desk-tray-icon tray-mood-${esc(initTime.moodId)}" id="desk-time-icon" aria-hidden="true">${iconSvg(initTime.moodId, 'tray-icon')}</span>
+            <span class="desk-tray-dot" id="desk-time-dot" aria-hidden="true"></span>
+          </button>
+        ` : ''}
+        ${showTimeSwitch && showClock ? `<span class="desk-tray-sep" aria-hidden="true"></span>` : ''}
+        ${showClock ? `<span class="desk-clock" id="desk-clock" aria-label="${esc(labels.clockAriaLabel)}">${formatClock()}</span>` : ''}
+      </div>
+    </div>
+  ` : '';
+
+  const trayPopoverHtml = showTimeSwitch ? `
+    <div class="tray-popover" id="tray-time-menu" role="menu" aria-label="${esc(labels.timeMenuAriaLabel || 'Select time of day')}" hidden>
+      <div class="tray-pop-chrome">
+        <span class="tray-pop-title">${esc(labels.timeMenuTitle || 'time of day')}</span>
+        <span class="tray-pop-mode" id="tray-mode-badge">${esc(labels.timeModeAutoTag || 'auto')}</span>
+      </div>
+      <div class="tray-pop-list">
+        <button type="button" class="tray-opt" role="menuitemradio" data-time-opt="auto" aria-checked="true">
+          <span class="tray-opt-led" aria-hidden="true"></span>
+          <span class="tray-opt-icon ansi-cyan" aria-hidden="true">${iconSvg('clock', 'tray-icon')}</span>
+          <span class="tray-opt-label">${esc(labels.timeAutoLabel || 'auto')}</span>
+          <span class="tray-opt-meta" id="tray-auto-meta">${esc(moodLabels[initTime.autoMoodId] || initTime.autoMoodId)}</span>
+        </button>
+        <div class="tray-pop-rule" aria-hidden="true"></div>
+        ${trayMoodOptionsHtml}
+      </div>
+    </div>
+  ` : '';
 
   host.innerHTML = `
     <header class="desk-bar" aria-label="${esc(labels.desktopBarAriaLabel)}">
@@ -315,8 +426,9 @@ export function mountProfileUi(opts = {}) {
         <span class="desk-label">${user}</span>
         <span class="desk-hint" id="desk-hint"></span>
       </button>
-      ${behavior.showClock ? `<div class="desk-right"><span class="desk-clock" id="desk-clock" aria-label="${esc(labels.clockAriaLabel)}">${formatClock()}</span></div>` : ''}
+      ${trayAreaHtml}
     </header>
+    ${trayPopoverHtml}
 
     <div class="term-stage" id="term-stage">
       <main class="term-win" id="term-win" aria-label="${esc(labels.terminalAriaLabel)}">
@@ -374,12 +486,134 @@ export function mountProfileUi(opts = {}) {
   const clockEl = document.getElementById('desk-clock');
   const streamEls = Array.from(host.querySelectorAll('.term-stream'));
 
+  // System tray time-of-day switcher elements
+  const trayBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('desk-time-btn'));
+  const trayIconEl = document.getElementById('desk-time-icon');
+  const trayMenuEl = document.getElementById('tray-time-menu');
+  const trayModeBadge = document.getElementById('tray-mode-badge');
+  const trayAutoMeta = document.getElementById('tray-auto-meta');
+  const trayOptBtns = Array.from(host.querySelectorAll('.tray-opt'));
+
   let minimized = false;
+  let trayOpen = false;
   let bootDone = false;
   /** @type {number[]} */
   const timers = [];
   /** @type {Map<HTMLElement, number>} */
   const copyResetTimers = new Map();
+  let unsubscribeTime = () => {};
+
+  function setTrayOpen(next) {
+    if (!trayBtn || !trayMenuEl) return;
+    trayOpen = Boolean(next);
+    trayMenuEl.hidden = !trayOpen;
+    trayBtn.classList.toggle('is-open', trayOpen);
+    trayBtn.setAttribute('aria-expanded', String(trayOpen));
+  }
+
+  function syncTimeUi() {
+    if (!timeCtrl || !trayBtn || !trayIconEl) return;
+    const st = timeCtrl.getState();
+    const isLoading = Boolean(st.loadingMoodId);
+    const displayMood = st.loadingMoodId || st.moodId;
+    const activeLabel = moodLabels[st.moodId] || st.moodId;
+    const autoLabel = moodLabels[st.autoMoodId] || st.autoMoodId;
+
+    trayIconEl.className = `desk-tray-icon tray-mood-${displayMood}`;
+    trayIconEl.innerHTML = iconSvg(displayMood, 'tray-icon');
+
+    trayBtn.classList.toggle('is-manual', st.mode === 'manual');
+    trayBtn.classList.toggle('is-loading', isLoading);
+    trayBtn.setAttribute('aria-busy', String(isLoading));
+    const modeNote = st.mode === 'auto'
+      ? `${labels.timeModeAutoTag || 'auto'}: ${activeLabel}`
+      : `${activeLabel} (${labels.timeModeManualTag || 'manual'})`;
+    trayBtn.title = `${labels.timeTrayTitle || 'Switch time of day'} — ${modeNote}`;
+
+    if (trayModeBadge) {
+      trayModeBadge.textContent = isLoading
+        ? (labels.timeLoadingTag || 'loading')
+        : (st.mode === 'auto' ? (labels.timeModeAutoTag || 'auto') : (labels.timeModeManualTag || 'manual'));
+      trayModeBadge.classList.toggle('is-loading', isLoading);
+    }
+
+    if (trayAutoMeta) {
+      trayAutoMeta.textContent = isLoading && st.mode === 'auto' ? '...' : autoLabel;
+    }
+
+    for (const el of trayOptBtns) {
+      const btn = /** @type {HTMLButtonElement} */ (el);
+      const opt = btn.dataset.timeOpt || '';
+      const isChecked = (opt === 'auto' && st.mode === 'auto') || (st.mode === 'manual' && opt === st.moodId);
+      const isOptLoading = Boolean(st.loadingMoodId && (opt === st.loadingMoodId || (opt === 'auto' && st.mode === 'auto')));
+      btn.classList.toggle('is-active', isChecked);
+      btn.classList.toggle('is-loading', isOptLoading);
+      btn.setAttribute('aria-checked', String(isChecked));
+
+      if (opt !== 'auto') {
+        const metaEl = btn.querySelector(`[data-opt-meta="${opt}"]`);
+        if (metaEl) {
+          metaEl.textContent = isOptLoading ? '[...]' : formatScheduleHour(schedule[/** @type {keyof typeof schedule} */ (opt)]);
+        }
+      }
+    }
+  }
+
+  if (showTimeSwitch && trayBtn && trayMenuEl && timeCtrl) {
+    syncTimeUi();
+    unsubscribeTime = timeCtrl.subscribe(syncTimeUi);
+
+    trayBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setTrayOpen(!trayOpen);
+      if (trayOpen) {
+        const activeBtn = /** @type {HTMLElement | null} */ (trayMenuEl.querySelector('.tray-opt.is-active') || trayOptBtns[0]);
+        activeBtn?.focus();
+      }
+    });
+
+    for (const el of trayOptBtns) {
+      const btn = /** @type {HTMLButtonElement} */ (el);
+      btn.addEventListener('click', () => {
+        const opt = btn.dataset.timeOpt;
+        if (!opt) return;
+        timeCtrl.select(opt).catch(() => {});
+        setTrayOpen(false);
+        trayBtn.focus();
+      });
+    }
+
+    trayMenuEl.addEventListener('keydown', (e) => {
+      const items = /** @type {HTMLButtonElement[]} */ (trayOptBtns);
+      const idx = items.indexOf(/** @type {HTMLButtonElement} */ (document.activeElement));
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        items[(idx + 1) % items.length]?.focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        items[(idx - 1 + items.length) % items.length]?.focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        items[0]?.focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        items[items.length - 1]?.focus();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setTrayOpen(false);
+        trayBtn.focus();
+      }
+    });
+  }
+
+  const onDocPointerDown = (e) => {
+    if (!trayOpen) return;
+    const target = /** @type {Node | null} */ (e.target);
+    if (target && (trayMenuEl?.contains(target) || trayBtn?.contains(target))) return;
+    setTrayOpen(false);
+  };
+  document.addEventListener('pointerdown', onDocPointerDown);
 
   for (const btn of host.querySelectorAll('.term-link-copy')) {
     const copyBtn = /** @type {HTMLButtonElement} */ (btn);
@@ -433,9 +667,18 @@ export function mountProfileUi(opts = {}) {
   bodyEl.addEventListener('click', () => {
     if (!bootDone) finishBootNow();
   });
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !minimized) setMinimized(true);
-  });
+
+  const onWindowKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      if (trayOpen) {
+        setTrayOpen(false);
+        trayBtn?.focus();
+      } else if (!minimized) {
+        setMinimized(true);
+      }
+    }
+  };
+  window.addEventListener('keydown', onWindowKeyDown);
 
   const clockInterval = clockEl
     ? window.setInterval(() => { clockEl.textContent = formatClock(); }, 15000)
@@ -476,8 +719,14 @@ export function mountProfileUi(opts = {}) {
     minimize: () => setMinimized(true),
     restore: () => setMinimized(false),
     isMinimized: () => minimized,
+    openTimeMenu: () => setTrayOpen(true),
+    closeTimeMenu: () => setTrayOpen(false),
+    isTimeMenuOpen: () => trayOpen,
     finishBoot: finishBootNow,
     dispose: () => {
+      unsubscribeTime();
+      document.removeEventListener('pointerdown', onDocPointerDown);
+      window.removeEventListener('keydown', onWindowKeyDown);
       for (const id of timers) window.clearTimeout(id);
       for (const id of copyResetTimers.values()) window.clearTimeout(id);
       copyResetTimers.clear();

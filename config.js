@@ -6,12 +6,22 @@
  * no build step or code changes elsewhere are required.
  */
 export const CONFIG = {
-  /** Browser metadata and default scene mood pack under `assets/moods/<id>/`. */
+  /** Browser metadata and default scene mood ('auto' follows viewer's local time, or pin 'dawn' | 'day' | 'dusk' | 'night'). */
   site: {
     pageTitle: 'aozora — profile',
     description: 'Personal profile page with an animated pixel-art cityscape.',
-    defaultMood: 'day',
+    defaultMood: 'auto',
     canvasAriaLabel: 'Animated pixel-art cityscape',
+  },
+
+  /** Dynamic time-of-day local-hour boundaries (24-hour clock, inclusive). */
+  timeOfDay: {
+    schedule: {
+      dawn: 5,   // 05:00 – 07:59
+      day: 8,    // 08:00 – 16:59
+      dusk: 17,  // 17:00 – 19:59
+      night: 20, // 20:00 – 04:59
+    },
   },
 
   /** Identity & terminal command displayed inside the profile terminal window. */
@@ -89,6 +99,20 @@ export const CONFIG = {
     terminalAriaLabel: 'Profile terminal',
     linksAriaLabel: 'Profile links',
     clockAriaLabel: 'Local time',
+    timeTrayAriaLabel: 'Time of day switcher',
+    timeTrayTitle: 'Switch time of day',
+    timeMenuTitle: 'time of day',
+    timeMenuAriaLabel: 'Select time of day',
+    timeAutoLabel: 'auto',
+    timeModeAutoTag: 'auto',
+    timeModeManualTag: 'manual',
+    timeLoadingTag: 'loading',
+    moodLabels: {
+      dawn: 'dawn',
+      day: 'day',
+      dusk: 'dusk',
+      night: 'night',
+    },
     loginAriaLabel: 'Loading desktop session',
     loginTag: 'tty1',
     loginStatusStarting: 'starting session...',
@@ -100,6 +124,8 @@ export const CONFIG = {
   behavior: {
     /** Show the local HH:MM clock on the right side of the top desktop bar. */
     showClock: true,
+    /** Show the time-of-day system tray switcher icon next to the clock. */
+    showTimeSwitch: true,
     /** Show the OS login loading screen while cityscape assets load. */
     loginScreen: true,
     /** Stream the terminal boot command & output on load (clicking skips immediately). */

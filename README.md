@@ -1,14 +1,17 @@
 # aozora.one
 
-A static, zero-dependency personal profile page styled as a pixel-art terminal floating over a live, animated daytime pixel-art cityscape.
+A static, zero-dependency personal profile page styled as a pixel-art terminal floating over a live, animated pixel-art cityscape that adapts dynamically to the viewer's local time of day.
 
-Designed to work cleanly on GitHub Pages with no build step: the live site composites pre-lit, palette-snapped PNG depth layers (~120 KB total) on an HTML5 2D canvas for instant startup and smooth animation across ultrawide, desktop, desktop portrait, and mobile viewports.
+Designed to work cleanly on GitHub Pages with no build step: the live site composites pre-lit, palette-snapped PNG depth layers (~120–210 KB per mood) on an HTML5 2D canvas for instant startup and smooth animation across ultrawide, desktop, desktop portrait, and mobile viewports.
 
 ## Features
 
-- **Single-file configuration** — edit [`config.js`](config.js) to change every visible string, link, tooltip, ARIA label, and UI toggle.
-- **Pixel-art terminal UI** — streams a quick boot command (`whoami --links`) with ANSI-styled profile info, 16×16 pixel link icons, a minimize button (`—` or `Escape`), and a top desktop bar chip to restore the window.
-- **Layered animated cityscape** — drifting clouds, animated commuter train across an elevated viaduct, swaying utility wires, and subtle environmental motion on a 16-second seamless loop.
+- **Dynamic time of day (`dawn`, `day`, `dusk`, `night`)** — defaults to the viewer's local clock (`auto`) and switches automatically across time-of-day boundaries, syncing both the cityscape and the desktop UI theme tokens.
+- **Desktop system tray switcher** — a pixel-art time-of-day icon sits beside the clock in the top desktop bar, opening a compact tray menu to switch between `auto` and any manual mood (`dawn`, `day`, `dusk`, `night`).
+- **Lazy asset loading & caching** — only the active mood's PNG layer pack is downloaded on initial page load; other moods are fetched on demand when selected and cached in memory for instant reuse.
+- **Single-file configuration** — edit [`config.js`](config.js) to change every visible string, link, time-of-day schedule boundary, tooltip, ARIA label, and UI toggle.
+- **Pixel-art terminal UI** — streams a quick boot command with ANSI-styled profile info, 16×16 pixel link icons, a minimize button (`—` or `Escape`), and a top desktop bar chip to restore the window.
+- **Layered animated cityscape** — drifting clouds, moon & twinkling stars at night, animated commuter train with headlight glow across an elevated viaduct, swaying utility wires, and subtle environmental motion on a 16-second seamless loop.
 - **Responsive framing** — consistent integer pixel scaling from ultrawide (`3440×1440`) and desktop (`2560×1440`) to desktop portrait (`1440×2560`) and mobile phones.
 - **Zero runtime dependencies** — plain ES modules, static assets, and `.nojekyll` included for GitHub Pages.
 
@@ -16,12 +19,13 @@ Designed to work cleanly on GitHub Pages with no build step: the live site compo
 
 Open [`config.js`](config.js) and edit the `CONFIG` object:
 
-- `site` — browser `<title>`, `<meta name="description">`, default mood pack (`'day'`), and canvas ARIA label.
+- `site` — browser `<title>`, `<meta name="description">`, `defaultMood` (`'auto'` for viewer's local time, or pin `'dawn' | 'day' | 'dusk' | 'night'`), and canvas ARIA label.
+- `timeOfDay` — `schedule` start hours (`dawn: 5`, `day: 8`, `dusk: 17`, `night: 20`) on the viewer's 24-hour local clock.
 - `profile` — `name`, `host`, optional `handle` and `bio` (set either to `''` to hide), and the terminal `command`.
 - `links` — array of `{ id, label, meta, icon, href }` or `{ id, label, meta, icon, copy }` items. Set `href` to open a URL/`mailto:` link, or set `copy` (a string, or `true` to copy `meta`) to render a click-to-copy button with `[copy]` / `[copied!]` terminal feedback. Built-in 16×16 pixel icon keys:
   `github`, `twitter`, `x`, `mail`, `globe`, `discord`, `bluesky`, `blog`, `rss`.
-- `labels` — all visible field keys (`user`, `handle`, `bio`, `links`), tooltips, and accessibility labels.
-- `behavior` — toggles for `showClock`, `loginScreen`, `bootAnimation`, and `startMinimized`.
+- `labels` — all visible field keys (`user`, `handle`, `bio`, `links`), tray switcher labels, tooltips, and accessibility labels.
+- `behavior` — toggles for `showClock`, `showTimeSwitch`, `loginScreen`, `bootAnimation`, and `startMinimized`.
 
 No build step is needed after editing `config.js`.
 
@@ -41,6 +45,14 @@ python -m http.server 3000
 
 Then open `http://localhost:3000`.
 
+Useful query parameters for previewing and testing:
+
+- `?mood=auto|dawn|day|dusk|night` — start in auto mode or pin a specific mood manually
+- `?hour=0..23` — simulate the viewer's local hour for testing auto resolution
+- `?t=0` — freeze animation at exact loop time `t` seconds (skips login screen & boot animation)
+- `?nohud=1` — hide the desktop bar and terminal overlay
+- `?size=480x270` — force an explicit internal canvas resolution
+
 ## Deploying to GitHub Pages
 
 1. Fork or push this repository to GitHub.
@@ -55,41 +67,47 @@ Then open `http://localhost:3000`.
 
 The live browser runtime (`main.js` + `src/runtime.js`) only loads pre-rendered PNG layer packs from `assets/moods/<id>/` so visitors never pay WebGL shader compilation costs.
 
-To modify the cityscape geometry, palette, or add new moods (e.g., dusk or night):
+To modify the cityscape geometry, palette, or mood presets:
 
-1. Edit [`src/scene.js`](src/scene.js) or add a mood preset in [`src/moods.js`](src/moods.js).
-2. Re-export the pre-lit layer pack offline using Node 22+ and a local Chrome, Chromium, or Edge installation:
+1. Edit [`src/scene.js`](src/scene.js), [`src/moods.js`](src/moods.js), or fallback UI theme tokens in [`src/time.js`](src/time.js).
+2. Re-export one or all pre-lit layer packs offline using Node 22+ and a local Chrome, Chromium, or Edge installation:
 
 ```bash
-node scripts/export-layers.mjs --mood day
+node scripts/export-layers.mjs --mood night
 ```
 
-Or export all moods defined in `src/moods.js`:
+Or export all moods (`dawn`, `day`, `dusk`, `night`):
 
 ```bash
 node scripts/export-layers.mjs --all
 ```
 
-Additional mood packs can be selected via `CONFIG.site.defaultMood`, the `?mood=<id>` URL query parameter, or `window.__aozora.setMood('<id>')`.
+Additional moods can be switched dynamically via the desktop tray icon, `?mood=<id>`, or `window.__aozora.setMood('<id>')` (pass `'auto'` to resume following local time).
 
 ## Project Structure
 
 ```text
 .
-├── config.js                  # All editable profile strings, links, labels, and toggles
+├── config.js                  # All editable profile strings, links, schedule, labels, and toggles
 ├── index.html                 # Entry HTML page
-├── styles.css                 # Pixel-art terminal & desktop bar styles
-├── main.js                    # Live page bootstrap
-├── assets/moods/day/          # Pre-lit transparent PNG layers + manifest.json (~120 KB)
+├── styles.css                 # Pixel-art terminal, desktop bar, tray switcher & mood theme styles
+├── main.js                    # Live page bootstrap, auto clock sync, and lazy mood controller
+├── assets/moods/
+│   ├── dawn/                  # Pre-lit transparent PNG layers + manifest.json (loaded lazily)
+│   ├── day/
+│   ├── dusk/
+│   └── night/
 ├── src/
-│   ├── runtime.js             # Lightweight 2D canvas cityscape compositor
-│   ├── ui.js                  # Terminal window, pixel icons, and desktop bar
-│   ├── scene.js               # Procedural pixel-art cityscape definition (offline export)
-│   └── moods.js               # Mood lighting & palette presets (offline export)
+│   ├── time.js                # Zero-dependency time-of-day schedule & lightweight UI theme presets
+│   ├── runtime.js             # Lightweight 2D canvas cityscape compositor & lazy mood pack cache
+│   ├── ui.js                  # Terminal window, 16x16 pixel icons, desktop bar & tray switcher
+│   ├── scene.js               # Procedural pixel-art cityscape definition (offline export only)
+│   └── moods.js               # Full pixelcore lighting & palette presets (offline export only)
 ├── scripts/
-│   ├── export-layers.mjs      # Offline headless Chrome layer exporter
+│   ├── export-layers.mjs      # Offline headless Chrome layer exporter (--mood / --all)
 │   └── export.html            # WebGL2 export harness
 ├── engine/                    # Bundled pixelcore WebGL2 engine (used only offline)
+├── AGENTS.md                  # Architecture & working guide for coding agents
 ├── .nojekyll                  # Disables Jekyll on GitHub Pages
 └── LICENSE                    # MIT License
 ```

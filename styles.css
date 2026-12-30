@@ -7,23 +7,35 @@
   --px: 3px;
   --u: clamp(2px, var(--px), 3px);
 
-  /* Theme tokens overridden dynamically by active mood manifest */
-  --ui-bg-solid: #101c30;
+  /* Theme tokens overridden dynamically by active time-of-day mood */
+  --ui-sky-bg: #12629e;
+  --ui-bg: rgba(11, 20, 35, 0.94);
+  --ui-bg-solid: #0b1423;
+  --ui-chrome: #13233b;
+  --ui-bar-bg: rgba(11, 20, 35, 0.90);
+  --ui-panel-inner: #152842;
   --ui-border-outer: #091120;
-  --ui-border-hi: #7ec4f4;
-  --ui-border-lo: #284972;
-  --ui-text: #eef5fc;
-  --ui-text-muted: #98bcdb;
-  --ui-accent: #4ea8f0;
-  --ui-accent-hi: #a4dcff;
-  --ui-accent-warm: #f06854;
+  --ui-border-hi: #7ad8e8;
+  --ui-border-lo: #275274;
+  --ui-text: #f2f9fc;
+  --ui-text-muted: #9cc8dc;
+  --ui-accent: #48bce6;
+  --ui-accent-hi: #a4f0f8;
+  --ui-accent-warm: #eb443c;
+  --ui-btn-bg: #162b46;
+  --ui-btn-hover: #224468;
+  --ui-btn-press: #0e1d32;
+  --ui-row-hover: rgba(78, 168, 240, 0.18);
+  --ui-shadow: rgba(6, 13, 25, 0.58);
+  --ui-login-bg: #0b1628;
+  --ui-login-glow: rgba(36, 118, 178, 0.28);
 
-  /* Terminal palette (high-contrast ANSI colors harmonized with aozora daylight) */
-  --term-bg: rgba(11, 20, 35, 0.94);
-  --term-bg-solid: #0b1423;
-  --term-chrome: #13233b;
-  --term-row-hover: rgba(78, 168, 240, 0.18);
-  --term-shadow: rgba(6, 13, 25, 0.58);
+  /* Terminal aliases synced to active mood tokens */
+  --term-bg: var(--ui-bg);
+  --term-bg-solid: var(--ui-bg-solid);
+  --term-chrome: var(--ui-chrome);
+  --term-row-hover: var(--ui-row-hover);
+  --term-shadow: var(--ui-shadow);
 
   --ansi-green: #6ae89c;
   --ansi-cyan: #6ce0f5;
@@ -33,6 +45,12 @@
   --ansi-magenta: #e69cff;
   --ansi-red: #ff7a70;
   --ansi-dim: #7393b5;
+
+  /* Semantic time-of-day tray icon tints */
+  --mood-dawn: #ffd098;
+  --mood-day: #ffe066;
+  --mood-dusk: #ff7a5c;
+  --mood-night: #a8d4ff;
 }
 
 *,
@@ -47,7 +65,7 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #1c78ac;
+  background: var(--ui-sky-bg);
   color: var(--ui-text);
   font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
 }
@@ -59,7 +77,7 @@ body {
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: #1c78ac;
+  background: var(--ui-sky-bg);
   z-index: 0;
 }
 
@@ -100,12 +118,12 @@ body.no-hud #login-screen {
   display: grid;
   place-items: center;
   padding: 16px;
-  background-color: #0b1628;
+  background-color: var(--ui-login-bg);
   background-image:
-    radial-gradient(circle at 50% 42%, rgba(36, 118, 178, 0.28) 0%, rgba(11, 22, 40, 0.96) 68%),
+    radial-gradient(circle at 50% 42%, var(--ui-login-glow) 0%, var(--ui-login-bg) 68%),
     repeating-linear-gradient(
       to bottom,
-      rgba(126, 196, 244, 0.04) 0 2px,
+      rgba(255, 255, 255, 0.03) 0 2px,
       transparent 2px 6px
     );
   opacity: 1;
@@ -197,10 +215,10 @@ body.no-hud #login-screen {
   height: 42px;
   display: grid;
   place-items: center;
-  background: #142742;
+  background: var(--ui-panel-inner);
   border: 2px solid var(--ui-border-outer);
   box-shadow:
-    inset 0 2px 0 0 rgba(126, 196, 244, 0.35),
+    inset 0 2px 0 0 rgba(255, 255, 255, 0.16),
     inset 0 -2px 0 0 rgba(0, 0, 0, 0.35);
 }
 
@@ -251,14 +269,14 @@ body.no-hud #login-screen {
   grid-template-columns: repeat(12, 1fr);
   gap: 3px;
   padding: 4px;
-  background: #08101d;
+  background: var(--ui-bg-solid);
   border: 2px solid var(--ui-border-outer);
   box-shadow: inset 0 2px 0 0 rgba(0, 0, 0, 0.5);
 }
 
 .login-seg {
   height: 9px;
-  background: #172b47;
+  background: var(--ui-panel-inner);
 }
 
 .login-seg.is-filled {
@@ -302,9 +320,9 @@ body.no-hud #login-screen {
   align-items: center;
   justify-content: space-between;
   padding: 0 8px;
-  background: rgba(11, 20, 35, 0.9);
+  background: var(--ui-bar-bg);
   border-bottom: var(--u) solid var(--ui-border-outer);
-  box-shadow: inset 0 calc(var(--u) * -1) 0 0 rgba(126, 196, 244, 0.2);
+  box-shadow: inset 0 calc(var(--u) * -1) 0 0 var(--ui-border-lo);
 }
 
 .desk-task {
@@ -316,10 +334,10 @@ body.no-hud #login-screen {
   font: 600 11px/1 "JetBrains Mono", ui-monospace, Consolas, monospace;
   letter-spacing: 0.03em;
   color: var(--ui-text);
-  background: #162944;
+  background: var(--ui-btn-bg);
   border: 2px solid var(--ui-border-outer);
   box-shadow:
-    inset 0 2px 0 0 rgba(134, 198, 244, 0.35),
+    inset 0 2px 0 0 rgba(255, 255, 255, 0.16),
     inset 0 -2px 0 0 rgba(0, 0, 0, 0.35);
   cursor: pointer;
   outline: none;
@@ -327,18 +345,18 @@ body.no-hud #login-screen {
 
 .desk-task:hover,
 .desk-task:focus-visible {
-  background: #203b60;
+  background: var(--ui-btn-hover);
   border-color: var(--ui-accent-hi);
 }
 
 .desk-task:active {
   transform: translateY(1px);
-  background: #101f36;
+  background: var(--ui-btn-press);
 }
 
 .desk-task.is-minimized {
-  background: #1a3356;
-  border-color: var(--ansi-cyan);
+  background: var(--ui-btn-hover);
+  border-color: var(--ui-accent);
 }
 
 .desk-led {
@@ -354,7 +372,7 @@ body.no-hud #login-screen {
 }
 
 .desk-glyph {
-  color: var(--ansi-cyan);
+  color: var(--ui-accent);
   font-weight: 700;
 }
 
@@ -370,14 +388,262 @@ body.no-hud #login-screen {
 .desk-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+}
+
+/* Classic recessed desktop system tray well next to the clock */
+.desk-tray {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 2px;
+  background: var(--ui-bg-solid);
+  border: 2px solid var(--ui-border-outer);
+  box-shadow:
+    inset 0 2px 0 0 rgba(0, 0, 0, 0.42),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.10);
+}
+
+.desk-tray-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 18px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  outline: none;
+}
+
+.desk-tray-btn:hover,
+.desk-tray-btn:focus-visible {
+  background: var(--ui-btn-hover);
+  border-color: var(--ui-border-lo);
+}
+
+.desk-tray-btn:active {
+  background: var(--ui-btn-press);
+  transform: translateY(1px);
+}
+
+.desk-tray-btn.is-open {
+  background: var(--ui-btn-bg);
+  border-color: var(--ui-accent-hi);
+}
+
+.desk-tray-icon {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+
+.tray-icon {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
+.desk-tray-btn.is-loading .desk-tray-icon {
+  animation: term-blink 0.55s steps(1) infinite;
+}
+
+/* Subtle 3x3 pixel status pip on tray icon: hidden in auto, amber in manual, cyan pulse while loading */
+.desk-tray-dot {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 3px;
+  height: 3px;
+  display: none;
+}
+
+.desk-tray-btn.is-manual .desk-tray-dot {
+  display: block;
+  background: var(--ansi-yellow);
+}
+
+.desk-tray-btn.is-loading .desk-tray-dot {
+  display: block;
+  background: var(--ansi-cyan);
+  animation: term-blink 0.45s steps(1) infinite;
+}
+
+.desk-tray-sep {
+  width: 2px;
+  height: 12px;
+  margin: 0 3px;
+  background: var(--ui-border-lo);
+  opacity: 0.7;
+  flex: none;
 }
 
 .desk-clock {
+  padding: 0 5px;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--ui-text-muted);
+  user-select: none;
+}
+
+/* Semantic tints for the four time-of-day pixel icons */
+.tray-mood-dawn { color: var(--mood-dawn); }
+.tray-mood-day { color: var(--mood-day); }
+.tray-mood-dusk { color: var(--mood-dusk); }
+.tray-mood-night { color: var(--mood-night); }
+
+/* ---- Pixel-art system tray popover menu ---- */
+.tray-popover {
+  pointer-events: auto;
+  position: fixed;
+  top: 34px;
+  right: 8px;
+  z-index: 16;
+  width: 196px;
+  background: var(--term-bg);
+  border: var(--u) solid var(--ui-border-outer);
+  box-shadow:
+    inset 0 var(--u) 0 0 var(--ui-border-hi),
+    inset var(--u) 0 0 0 var(--ui-border-hi),
+    inset 0 calc(var(--u) * -1) 0 0 var(--ui-border-lo),
+    inset calc(var(--u) * -1) 0 0 0 var(--ui-border-lo),
+    calc(var(--u) * 2) calc(var(--u) * 2) 0 0 var(--term-shadow);
+  clip-path: polygon(
+    var(--u) 0,
+    calc(100% - var(--u)) 0,
+    100% var(--u),
+    100% calc(100% - var(--u)),
+    calc(100% - var(--u)) 100%,
+    var(--u) 100%,
+    0 calc(100% - var(--u)),
+    0 var(--u)
+  );
+}
+
+.tray-popover[hidden] {
+  display: none;
+}
+
+.tray-pop-chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 24px;
+  padding: 0 9px;
+  background: var(--term-chrome);
+  border-bottom: 2px solid var(--ui-border-outer);
+  box-shadow: inset 0 -2px 0 0 var(--ui-border-lo);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.tray-pop-title {
+  color: var(--ui-text);
+}
+
+.tray-pop-mode {
+  color: var(--ui-accent-hi);
+}
+
+.tray-pop-mode.is-loading {
+  color: var(--ansi-yellow);
+  animation: term-blink 0.55s steps(1) infinite;
+}
+
+.tray-pop-list {
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tray-pop-rule {
+  height: 2px;
+  margin: 4px 2px;
+  background: repeating-linear-gradient(
+    to right,
+    var(--ui-border-lo) 0 5px,
+    transparent 5px 9px
+  );
+}
+
+.tray-opt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 28px;
+  padding: 3px 6px;
+  font: 600 11px/1.2 "JetBrains Mono", ui-monospace, Consolas, monospace;
+  color: var(--ui-text);
+  background: transparent;
+  border: 2px solid transparent;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+
+.tray-opt:hover,
+.tray-opt:focus-visible {
+  background: var(--term-row-hover);
+  border-color: var(--ui-border-lo);
+}
+
+.tray-opt:active {
+  transform: translateY(1px);
+  background: var(--ui-btn-press);
+}
+
+.tray-opt.is-active {
+  background: var(--ui-btn-bg);
+  border-color: var(--ui-accent);
+}
+
+.tray-opt-led {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  background: transparent;
+  border: 1px solid var(--ui-border-lo);
+}
+
+.tray-opt.is-active .tray-opt-led {
+  background: var(--ansi-green);
+  border-color: var(--ansi-green);
+}
+
+.tray-opt.is-loading .tray-opt-led {
+  background: var(--ansi-yellow);
+  border-color: var(--ansi-yellow);
+  animation: term-blink 0.45s steps(1) infinite;
+}
+
+.tray-opt-icon {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.tray-opt-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.tray-opt-meta {
+  flex: none;
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--ui-text-muted);
+}
+
+.tray-opt.is-active .tray-opt-meta {
+  color: var(--ui-accent-hi);
 }
 
 /* ---- Terminal stage: left-aligned on desktop/ultrawide, centered on narrow/portrait ---- */
@@ -457,10 +723,10 @@ body.no-hud #login-screen {
   width: 24px;
   height: 20px;
   padding: 0;
-  background: #1b3150;
+  background: var(--ui-btn-bg);
   border: 2px solid var(--ui-border-outer);
   box-shadow:
-    inset 0 2px 0 0 rgba(134, 198, 244, 0.35),
+    inset 0 2px 0 0 rgba(255, 255, 255, 0.16),
     inset 0 -2px 0 0 rgba(0, 0, 0, 0.35);
   cursor: pointer;
   outline: none;
@@ -468,13 +734,13 @@ body.no-hud #login-screen {
 
 .term-ctrl-btn:hover,
 .term-ctrl-btn:focus-visible {
-  background: #274874;
+  background: var(--ui-btn-hover);
   border-color: var(--ui-accent-hi);
 }
 
 .term-ctrl-btn:active {
   transform: translateY(1px);
-  background: #12223a;
+  background: var(--ui-btn-press);
 }
 
 .term-min-glyph {
@@ -776,6 +1042,9 @@ body.no-hud #login-screen {
 @media (max-height: 480px) {
   .desk-bar {
     height: 26px;
+  }
+  .tray-popover {
+    top: 30px;
   }
   .term-stage {
     align-items: flex-start;

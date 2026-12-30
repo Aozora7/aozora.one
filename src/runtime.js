@@ -2,13 +2,21 @@
 /**
  * Ultra-lightweight HTML5 2D Canvas pixel-art compositor for pre-lit pixelcore layer packs.
  *
- * Zero WebGL2 shader compilation, ~84 KB total artwork, < 50 ms startup, 0 ms instant resize
+ * Zero WebGL2 shader compilation, ~120 KB per mood pack, < 50 ms startup, 0 ms instant resize
  * across all aspect ratios (32:9 ultrawide -> 16:9 desktop -> 9:19.5 mobile portrait).
  *
- * Swapping moods dynamically later is a single `setMood(id)` call loading `assets/moods/<id>/`.
+ * Mood packs are loaded lazily on demand and cached in memory so switching back to a
+ * previously viewed time of day requires zero network requests.
  */
 
 const TAU = Math.PI * 2;
+
+/** @typedef {Awaited<ReturnType<typeof loadMoodPackInternal>>} MoodPack */
+
+/** In-memory cache of decoded mood packs keyed by mood id. @type {Map<string, MoodPack>} */
+const packCache = new Map();
+/** In-flight mood pack loads keyed by mood id for request deduplication. @type {Map<string, Promise<MoodPack>>} */
+const pendingLoads = new Map();
 
 /** Convert 0xRRGGBB integer to '#rrggbb'. @param {number} n */
 const hex = (n) => `#${(n >>> 0).toString(16).padStart(6, '0')}`;
@@ -80,11 +88,11 @@ function sampleTopRgb(img) {
 }
 
 /**
- * Load a pre-exported mood pack (`assets/moods/<moodId>/manifest.json` + all layer PNGs).
+ * Internal uncached loader for one mood pack (`assets/moods/<moodId>/manifest.json` + layer PNGs).
  * @param {string} moodId
  * @param {(progress: { loaded: number, total: number, layerId?: string }) => void} [onProgress]
  */
-export async function loadMoodPack(moodId = 'day', onProgress) {
+async function loadMoodPackInternal(moodId, onProgress) {
   const base = `assets/moods/${encodeURIComponent(moodId)}`;
   const res = await fetch(`${base}/manifest.json`);
   if (!res.ok) throw new Error(`Mood pack "${moodId}" not found (${res.status})`);
@@ -114,16 +122,66 @@ export async function loadMoodPack(moodId = 'day', onProgress) {
   };
 }
 
+/** Return true if a mood pack has already been lazily loaded and cached in memory. @param {string} moodId */
+export function isMoodLoaded(moodId) {
+  return packCache.has(moodId);
+}
+
+/** Return all mood ids currently cached in memory. */
+export function getLoadedMoods() {
+  return [...packCache.keys()];
+}
+
 /**
- * Apply mood CSS custom properties onto document root.
- * @param {Record<string, string>} uiTokens
+ * Lazily load (or return from memory cache) a pre-exported mood pack.
+ * Deduplicates concurrent requests for the same mood id.
+ * @param {string} [moodId]
+ * @param {(progress: { loaded: number, total: number, layerId?: string }) => void} [onProgress]
+ * @returns {Promise<MoodPack>}
  */
-export function applyMoodTheme(uiTokens) {
+export async function loadMoodPack(moodId = 'day', onProgress) {
+  const cached = packCache.get(moodId);
+  if (cached) {
+    const total = Object.keys(cached.layers).length;
+    onProgress?.({ loaded: total, total });
+    return cached;
+  }
+
+  let promise = pendingLoads.get(moodId);
+  if (!promise) {
+    promise = loadMoodPackInternal(moodId, onProgress)
+      .then((pack) => {
+        packCache.set(moodId, pack);
+        pendingLoads.delete(moodId);
+        return pack;
+      })
+      .catch((err) => {
+        pendingLoads.delete(moodId);
+        throw err;
+      });
+    pendingLoads.set(moodId, promise);
+  }
+  return promise;
+}
+
+/**
+ * Apply mood CSS custom properties and browser theme-color onto document root.
+ * @param {Record<string, string>} uiTokens
+ * @param {string} [skyZenith]
+ */
+export function applyMoodTheme(uiTokens, skyZenith) {
+  if (typeof document === 'undefined') return;
   const root = document.documentElement?.style;
-  if (!root || !uiTokens) return;
-  for (const [k, v] of Object.entries(uiTokens)) {
-    const cssVar = `--ui-${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`;
-    root.setProperty(cssVar, v);
+  if (root && uiTokens) {
+    for (const [k, v] of Object.entries(uiTokens)) {
+      const cssVar = `--ui-${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`;
+      root.setProperty(cssVar, v);
+    }
+  }
+  if (skyZenith) {
+    root?.setProperty('--ui-sky-bg', skyZenith);
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.setAttribute('content', skyZenith);
   }
 }
 
@@ -131,7 +189,7 @@ export function applyMoodTheme(uiTokens) {
  * Compute crisp whole-number CSS pixel scale and integer internal [W, H] for the current viewport.
  * Keeps mobile phones at 2x and desktop/ultrawide viewports (720p -> 1080p -> 1440p -> 21:9 1440p)
  * locked at 3x so building pixel scale stays consistent with ~800px-tall viewports while larger
- * monitors reveal more panoramic skyline horizontally and more open summer sky vertically.
+ * monitors reveal more panoramic skyline horizontally and more open sky vertically.
  */
 export function computeViewportLayout(explicitSize = null, worldSize = [1280, 560]) {
   if (explicitSize) {
@@ -148,13 +206,10 @@ export function computeViewportLayout(explicitSize = null, worldSize = [1280, 56
   const shortSide = Math.min(vw, vh);
   const [maxW] = worldSize;
 
-  // Mobile phones / compact screens: 2x (preserves existing mobile framing exactly)
-  // Desktop & 1440p / ultrawide: 3x (consistent building pixel size; more skyline & sky!)
   let scale = shortSide <= 540 ? 2 : 3;
   let W = Math.ceil(vw / scale);
   let H = Math.ceil(vh / scale);
 
-  // Only step up to 4x+ if an extreme super-ultrawide or 4K screen exceeds the exported world width
   while (W > maxW && scale < 8) {
     scale++;
     W = Math.ceil(vw / scale);
@@ -173,7 +228,7 @@ export function computeViewportLayout(explicitSize = null, worldSize = [1280, 56
 
 /**
  * Create the 60 fps whole-pixel 2D Canvas cityscape runtime.
- * @param {{ canvas: HTMLCanvasElement, pack: Awaited<ReturnType<typeof loadMoodPack>>, explicitSize?: string | null }} opts
+ * @param {{ canvas: HTMLCanvasElement, pack: MoodPack, explicitSize?: string | null }} opts
  */
 export function createCityRuntime({ canvas, pack, explicitSize = null }) {
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -185,6 +240,7 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
   let startMs = performance.now();
   let pausedTime = /** @type {number | null} */ (null);
   let readyFired = false;
+  let moodSeq = 0;
 
   // Precompute deterministic rooftop vent steam phases
   const STEAM_COUNT = 20;
@@ -226,11 +282,15 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
    */
   function drawFrame(t) {
     const { manifest: M, layers: L } = currentPack;
-    const T = M.loopT || 12;
+    const T = M.loopT || 16;
     const [WORLD_W, WORLD_H] = M.world;
     const W = layout.W;
     const H = layout.H;
     const C = M.colors;
+    const cel = M.celestial || { stars: false, moon: false, birds: true, cloudPuffs: true };
+    const act = M.activity || {};
+    const isNight = M.moodId === 'night';
+    const litPalette = C.windowLit || [0xffda78, 0xff9e44, 0xfff0c4, 0x84dcff];
 
     const baseOx = Math.round(W / 2 - WORLD_W / 2);
     const baseOy = Math.round(H - WORLD_H);
@@ -247,22 +307,19 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
     ctx.imageSmoothingEnabled = false;
     const topRgb = currentPack.skyTopRgb || [18, 98, 158];
     if (baseOy > 0) {
-      // Smoothly deepen from sky.png's exact top pixel color into rich high-altitude summer azure in crisp bands
-      const deepRgb = [
-        Math.max(4, Math.round(topRgb[0] * 0.42)),
-        Math.max(12, Math.round(topRgb[1] * 0.56)),
-        Math.max(36, Math.round(topRgb[2] * 0.72)),
+      const deepRgb = M.skyDeepRgb || [
+        Math.max(4, Math.round(topRgb[0] * 0.48)),
+        Math.max(6, Math.round(topRgb[1] * 0.56)),
+        Math.max(14, Math.round(topRgb[2] * 0.72)),
       ];
       const bands = 6;
       const bandH = Math.ceil(baseOy / bands);
       for (let b = 0; b < bands; b++) {
-        // b=0 at very top (deepest azure) -> b=bands-1 right above sky.png (exact match to skyTopRgb!)
         const f = 1 - b / (bands - 1);
         const y0 = b * bandH;
         const h0 = Math.min(bandH + 2, baseOy - y0 + 2);
         ctx.fillStyle = mixRgbHex(topRgb, deepRgb, f * f);
         ctx.fillRect(0, y0, W, h0);
-        // Subtle 2 px undulating pixel seam between bands (matches pixelcore's skyGradient style)
         if (b > 0) {
           ctx.fillStyle = mixRgbHex(topRgb, deepRgb, Math.pow(1 - (b - 0.5) / (bands - 1), 2));
           for (let sx = 0; sx < W; sx += 8) {
@@ -271,25 +328,43 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
           }
         }
       }
-      // Crisp opaque straight-line high-altitude cloud shelves matching sky.png's exact cloud palette
+
+      // Sparse deterministic high-altitude stars on tall displays for night / twilight moods
+      if (cel.stars) {
+        const highStarCount = isNight ? 24 : 10;
+        for (let i = 0; i < highStarCount; i++) {
+          const sx = Math.floor(hash2(i, 19, 91) * (W - 12)) + 6;
+          const sy = Math.floor(hash2(i, 37, 91) * Math.max(8, baseOy - 10)) + 4;
+          const tw = pulse(t, T, 2, hash2(i, 53, 91), 0.30) > 0.1;
+          ctx.fillStyle = hex(tw ? litPalette[2] : C.cloud[5]);
+          ctx.globalAlpha = isNight ? (tw ? 0.92 : 0.65) : 0.45;
+          ctx.fillRect(sx, sy, tw && isNight && i % 5 === 0 ? 2 : 1, 1);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // Crisp opaque straight-line high-altitude cloud shelves matching sky.png's mood cloud palette
       const highClouds = [
         { x: Math.round(W * 0.20), y: Math.round(baseOy * 0.28), w: 58, h: 12 },
         { x: Math.round(W * 0.78), y: Math.round(baseOy * 0.56), w: 72, h: 14 },
         { x: Math.round(W * 0.32), y: Math.round(baseOy * 0.92), w: 54, h: 10 },
         { x: Math.round(W * 0.72), y: Math.round(baseOy * 0.16), w: 40, h: 8 },
       ];
+      const hcTop = hex(isNight ? C.cloud[4] : C.cloud[6]);
+      const hcMid = hex(isNight ? C.cloud[3] : C.cloud[5]);
+      const hcSh1 = hex(isNight ? C.cloud[1] : C.cloud[2]);
+      const hcSh2 = hex(isNight ? C.cloud[0] : C.cloud[1]);
       for (const hc of highClouds) {
         const cx0 = hc.x - (hc.w >> 1);
         const topW = Math.round(hc.w * 0.48) & ~1;
-        // Opaque warm sunlit cream crown -> pale aqua body -> cerulean underside ledge (zero muddy alpha!)
-        ctx.fillStyle = hex(C.cloud[6]);
+        ctx.fillStyle = hcTop;
         ctx.fillRect(cx0 + Math.round(hc.w * 0.34), hc.y - 4, topW, 4);
         ctx.fillRect(cx0 + 6, hc.y, hc.w - 10, 4);
-        ctx.fillStyle = hex(C.cloud[5]);
+        ctx.fillStyle = hcMid;
         ctx.fillRect(cx0 + 2, hc.y + 4, hc.w - 4, 2);
-        ctx.fillStyle = hex(C.cloud[2]);
+        ctx.fillStyle = hcSh1;
         ctx.fillRect(cx0, hc.y + 6, hc.w - 2, 2);
-        ctx.fillStyle = hex(C.cloud[1]);
+        ctx.fillStyle = hcSh2;
         ctx.fillRect(cx0 + 4, hc.y + 8, hc.w - 10, 2);
       }
     } else {
@@ -297,42 +372,59 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
       ctx.fillRect(0, 0, W, H);
     }
 
-    // 1. SKY + gliding distant bird flock + slow sunlit straight-line pufflets
-    drawLayer('sky');
-    const skySpan = W + 160;
-    const birdU = cycle(t + 1.5, T, 1);
-    const flockX = Math.round(-60 + birdU * skySpan);
-    // Anchor birds cleanly above the skyline (instead of stuck at the ceiling on tall portrait monitors!)
-    const flockY = Math.round(Math.max(20, Math.min(H - 220, baseOy + WORLD_H - 240)));
-    const wingUp = Math.floor(cycle(t, T, 24) * 2) === 0;
-    const birdOffsets = [[0, 0], [-9, 3], [-17, -3], [-24, 5], [-31, 1]];
-    for (let i = 0; i < birdOffsets.length; i++) {
-      const [bx, by] = birdOffsets[i];
-      const bob = ((i + (wingUp ? 1 : 0)) % 2 === 0) ? 0 : 1;
-      const wx = flockX + bx, wy = flockY + by + bob;
-      ctx.globalAlpha = 0.80;
-      ctx.fillStyle = hex(C.steel[2]);
-      ctx.fillRect(wx, wy, 2, 2);
-      ctx.globalAlpha = 0.72;
-      ctx.fillStyle = hex(C.steel[3]);
-      ctx.fillRect(wx - 2, wy - (wingUp ? 1 : 0), 2, 1);
-      ctx.fillRect(wx + 2, wy - (wingUp ? 1 : 0), 2, 1);
+    // 1. SKY + subtle twinkling stars (night/twilight) + gliding bird flock (day/dawn/dusk) + slow pufflets
+    const [skyOx, skyOy] = drawLayer('sky');
+
+    if (cel.stars && M.starTwinkles?.length) {
+      for (const st of M.starTwinkles) {
+        if (pulse(t, T, 2, st.phase, 0.28) > 0.1) {
+          const sx = skyOx + st.x;
+          const sy = skyOy + st.y;
+          ctx.fillStyle = hex(st.bright ? litPalette[2] : C.cloud[6]);
+          ctx.globalAlpha = isNight ? 0.90 : 0.55;
+          ctx.fillRect(sx, sy, st.bright && isNight ? 2 : 1, st.bright && isNight ? 2 : 1);
+        }
+      }
+      ctx.globalAlpha = 1;
     }
-    const puffBaseY = Math.max(18, baseOy > 30 ? Math.round(baseOy * 0.55) : 18);
-    for (let i = 0; i < 3; i++) {
-      const cu = cycle(t + i * (T / 3), T, 1);
-      const wx = Math.round(-70 + cu * (W + 150));
-      const wy = Math.round(puffBaseY + i * (baseOy > 30 ? 44 : 16));
-      const cw = 18 + (i % 2) * 8;
-      // Chunky sunlit cream-over-aqua drifting pufflets matching the sky cloud style
-      ctx.globalAlpha = 0.72;
-      ctx.fillStyle = hex(C.cloud[6]);
-      ctx.fillRect(wx + 4, wy - 2, cw - 8, 2);
-      ctx.fillRect(wx + 2, wy, cw - 2, 2);
-      ctx.fillStyle = hex(C.cloud[2]);
-      ctx.fillRect(wx, wy + 2, cw, 2);
-      ctx.fillStyle = hex(C.cloud[1]);
-      ctx.fillRect(wx + 2, wy + 4, cw - 4, 2);
+
+    if (cel.birds !== false) {
+      const skySpan = W + 160;
+      const birdU = cycle(t + 1.5, T, 1);
+      const flockX = Math.round(-60 + birdU * skySpan);
+      const flockY = Math.round(Math.max(20, Math.min(H - 220, baseOy + WORLD_H - 240)));
+      const wingUp = Math.floor(cycle(t, T, 24) * 2) === 0;
+      const birdOffsets = [[0, 0], [-9, 3], [-17, -3], [-24, 5], [-31, 1]];
+      for (let i = 0; i < birdOffsets.length; i++) {
+        const [bx, by] = birdOffsets[i];
+        const bob = ((i + (wingUp ? 1 : 0)) % 2 === 0) ? 0 : 1;
+        const wx = flockX + bx, wy = flockY + by + bob;
+        ctx.globalAlpha = 0.80;
+        ctx.fillStyle = hex(C.steel[2]);
+        ctx.fillRect(wx, wy, 2, 2);
+        ctx.globalAlpha = 0.72;
+        ctx.fillStyle = hex(C.steel[3]);
+        ctx.fillRect(wx - 2, wy - (wingUp ? 1 : 0), 2, 1);
+        ctx.fillRect(wx + 2, wy - (wingUp ? 1 : 0), 2, 1);
+      }
+    }
+
+    if (cel.cloudPuffs !== false) {
+      const puffBaseY = Math.max(18, baseOy > 30 ? Math.round(baseOy * 0.55) : 18);
+      for (let i = 0; i < 3; i++) {
+        const cu = cycle(t + i * (T / 3), T, 1);
+        const wx = Math.round(-70 + cu * (W + 150));
+        const wy = Math.round(puffBaseY + i * (baseOy > 30 ? 44 : 16));
+        const cw = 18 + (i % 2) * 8;
+        ctx.globalAlpha = isNight ? 0.42 : 0.72;
+        ctx.fillStyle = hex(isNight ? C.cloud[4] : C.cloud[6]);
+        ctx.fillRect(wx + 4, wy - 2, cw - 8, 2);
+        ctx.fillRect(wx + 2, wy, cw - 2, 2);
+        ctx.fillStyle = hex(isNight ? C.cloud[1] : C.cloud[2]);
+        ctx.fillRect(wx, wy + 2, cw, 2);
+        ctx.fillStyle = hex(isNight ? C.cloud[0] : C.cloud[1]);
+        ctx.fillRect(wx + 2, wy + 4, cw - 4, 2);
+      }
     }
     ctx.globalAlpha = 1;
 
@@ -343,29 +435,29 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
       if (pulse(t, T, bc.freq, bc.phase, 0.38) > 0.1) {
         const wx = bg4Ox + bc.x, wy = bg4Oy + bc.y;
         ctx.fillStyle = hex(C.signal[0]);
-        ctx.globalAlpha = 0.28;
+        ctx.globalAlpha = isNight ? 0.42 : 0.28;
         ctx.fillRect(wx - 2, wy - 1, 4, 2);
-        ctx.globalAlpha = 0.92;
+        ctx.globalAlpha = 0.95;
         ctx.fillRect(wx - 1, wy - 1, 2, 2);
       }
     }
     ctx.globalAlpha = 1;
 
-    // 3. BG3 (far-mid skyscrapers) + beacons + sunlit glass pane glints
+    // 3. BG3 (far-mid skyscrapers) + beacons + sunlit glass glints (or warm distant window twinkles at night)
     const [bg3Ox, bg3Oy] = drawLayer('bg3');
     for (const bc of M.beacons || []) {
       if (bc.layer !== 'bg3') continue;
       if (pulse(t, T, bc.freq, bc.phase, 0.38) > 0.1) {
         const wx = bg3Ox + bc.x, wy = bg3Oy + bc.y;
         ctx.fillStyle = hex(C.signal[0]);
-        ctx.globalAlpha = 0.28;
+        ctx.globalAlpha = isNight ? 0.42 : 0.28;
         ctx.fillRect(wx - 2, wy - 1, 4, 2);
-        ctx.globalAlpha = 0.92;
+        ctx.globalAlpha = 0.95;
         ctx.fillRect(wx - 1, wy - 1, 2, 2);
       }
     }
-    ctx.fillStyle = hex(C.cloud[6]);
-    ctx.globalAlpha = 0.72;
+    ctx.fillStyle = hex(act.nightTwinkle ? litPalette[0] : C.cloud[6]);
+    ctx.globalAlpha = act.nightTwinkle ? 0.80 : 0.72;
     for (const g of M.glintsBg3 || []) {
       if (pulse(t, T, 2, g.phase, 0.22) > 0.1) {
         ctx.fillRect(bg3Ox + g.x, bg3Oy + g.y, 2, 2);
@@ -379,16 +471,31 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
     const farU = cycle(t + 2.0, T, 1);
     const farX = Math.round(bg2Ox + WORLD_W + 60 - farU * farSpan);
     const farY = bg2Oy + M.farBridgeY - 3;
-    ctx.globalAlpha = 0.85;
-    ctx.fillStyle = hex(C.train[4]);
-    ctx.fillRect(farX, farY, 36, 3);
-    ctx.globalAlpha = 0.78;
-    ctx.fillStyle = hex(C.stripe[2]);
-    ctx.fillRect(farX, farY + 2, 36, 1);
-    ctx.globalAlpha = 0.70;
-    ctx.fillStyle = hex(C.steel[2]);
-    ctx.fillRect(farX + 11, farY, 1, 3);
-    ctx.fillRect(farX + 23, farY, 1, 3);
+    if (act.distantTrainLit) {
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = hex(C.train[1]);
+      ctx.fillRect(farX, farY, 36, 3);
+      ctx.fillStyle = hex(litPalette[0]);
+      for (let wx = 2; wx < 34; wx += 4) {
+        if (wx === 10 || wx === 22) continue;
+        ctx.fillRect(farX + wx, farY + 1, 2, 1);
+      }
+      ctx.fillStyle = hex(C.signal[3]);
+      ctx.fillRect(farX, farY + 1, 2, 1);
+      ctx.fillStyle = hex(C.signal[0]);
+      ctx.fillRect(farX + 34, farY + 1, 2, 1);
+    } else {
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = hex(C.train[4]);
+      ctx.fillRect(farX, farY, 36, 3);
+      ctx.globalAlpha = 0.78;
+      ctx.fillStyle = hex(C.stripe[2]);
+      ctx.fillRect(farX, farY + 2, 36, 1);
+      ctx.globalAlpha = 0.70;
+      ctx.fillStyle = hex(C.steel[2]);
+      ctx.fillRect(farX + 11, farY, 1, 3);
+      ctx.fillRect(farX + 23, farY, 1, 3);
+    }
     ctx.globalAlpha = 1;
 
     // 4b. TREES (dedicated grounded park & avenue tree layer between bg2 and bg1) + clean zero-ghost canopy wind sway
@@ -396,13 +503,11 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
     if (treesLayer) {
       const boxes = M.treeBoxes || [];
       if (boxes.length) {
-        // Compute a single horizontal cut below the swaying upper canopies so trunks, lower crowns & hedges stay pinned
         let minCutSy = treesLayer.h;
         for (const tb of boxes) {
           const cutSy = Math.max(0, Math.min(treesLayer.h, (tb.y - treesLayer.trimY) + Math.round(tb.h * 0.48)));
           if (cutSy < minCutSy) minCutSy = cutSy;
         }
-        // Stationary base (trunks, park undergrowth, lower canopies)
         if (minCutSy < treesLayer.h) {
           ctx.drawImage(
             treesLayer.img,
@@ -410,7 +515,6 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
             baseOx + treesLayer.trimX, baseOy + treesLayer.trimY + minCutSy, treesLayer.w, treesLayer.h - minCutSy,
           );
         }
-        // Upper canopies drawn once per tree with subtle whole-pixel wind sway (no overlapping duplicate ghost!)
         for (const tb of boxes) {
           const sx = Math.max(0, tb.x - treesLayer.trimX);
           const sw = Math.min(treesLayer.w - sx, tb.w);
@@ -420,13 +524,11 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
           const push = Math.round(loopWind(tb.x, t, T, 1.1));
           const midH = Math.max(2, Math.round(sh * 0.5));
           const pushMid = Math.round(push * 0.5);
-          // Top half of upper canopy
           ctx.drawImage(
             treesLayer.img,
             sx, syTop, sw, midH,
             baseOx + treesLayer.trimX + sx + push, baseOy + treesLayer.trimY + syTop, sw, midH,
           );
-          // Lower half of upper canopy transitioning smoothly into stationary trunk/base
           if (sh > midH) {
             ctx.drawImage(
               treesLayer.img,
@@ -444,7 +546,8 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
     const [bg1Ox, bg1Oy] = drawLayer('bg1');
     const vents = M.steamVentsBg1 || [];
     if (vents.length) {
-      ctx.fillStyle = hex(C.cloud[5]);
+      const steamMaxAlpha = act.steamAlpha ?? 0.50;
+      ctx.fillStyle = hex(isNight ? C.cloud[4] : C.cloud[5]);
       for (let i = 0; i < STEAM_COUNT; i++) {
         const v = i % vents.length;
         const vent = vents[v];
@@ -453,8 +556,8 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
         const r2 = hash2(i, Math.floor(val) * 2 + 2, 62);
         const driftX = Math.round(age * 8 + Math.sin((age + r2) * TAU) * 1.4);
         const riseY = Math.round(age * 14);
-        const a = Math.max(0, (1 - age) * 0.50);
-        if (a > 0.08) {
+        const a = Math.max(0, (1 - age) * steamMaxAlpha);
+        if (a > 0.06) {
           ctx.globalAlpha = a;
           const sz = age > 0.45 ? 3 : 2;
           ctx.fillRect(bg1Ox + vent.x + driftX, bg1Oy + vent.y - riseY, sz, sz);
@@ -463,19 +566,33 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
       ctx.globalAlpha = 1;
     }
 
-    // 6. PLAY PLANE: viaduct back -> gliding 5-car commuter train -> viaduct front (masts & deck lip) -> catenary wires
+    // 6. PLAY PLANE: viaduct back -> gliding 5-car commuter train -> headlight beam -> viaduct front -> catenary wires
     const [playOx, playOy] = drawLayer('viaduct_back');
 
-    // Commuter train sprite gliding left-to-right behind the foreground catenary masts
     const trainLayer = L.train;
     if (trainLayer) {
       const span = WORLD_W + trainLayer.w + 180;
       const u = cycle(t + 4.2, T, 1);
       const trainWorldX = Math.round(-trainLayer.w - 60 + u * span);
       ctx.drawImage(trainLayer.img, playOx + trainWorldX, playOy + trainLayer.trimY);
+
+      // Stepped pixel headlight beam along the rail ahead of the train at dawn / dusk / night
+      const glow = act.trainHeadlightGlow ?? 0;
+      if (glow > 0) {
+        const noseX = playOx + trainWorldX + trainLayer.w;
+        const beamY = playOy + M.railY - 5;
+        ctx.fillStyle = hex(C.signal[3]);
+        ctx.globalAlpha = 0.14 * glow;
+        ctx.fillRect(noseX, beamY - 2, 34, 7);
+        ctx.globalAlpha = 0.24 * glow;
+        ctx.fillRect(noseX, beamY - 1, 20, 5);
+        ctx.globalAlpha = 0.42 * glow;
+        ctx.fillRect(noseX, beamY, 8, 3);
+        ctx.globalAlpha = 1;
+      }
     }
 
-    // Foreground catenary masts, signal pole, and sunlit viaduct lip (in front of the train!)
+    // Foreground catenary masts, signal pole, and viaduct lip (in front of the train!)
     drawLayer('viaduct_front');
 
     // Overhead contact wire + gently wind-swayed sagging messenger cable
@@ -510,8 +627,17 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
     // Trackside railway signal glowing aspect
     if (M.signalPos) {
       const sigAmber = pulse(t + 1.0, T, 1, 0.78, 0.20) > 0.2;
-      ctx.fillStyle = hex(sigAmber ? C.signal[1] : C.signal[2]);
-      ctx.fillRect(playOx + M.signalPos[0], playOy + M.signalPos[1] + (sigAmber ? 0 : 3), 2, 2);
+      const sigCol = hex(sigAmber ? C.signal[1] : C.signal[2]);
+      const sx = playOx + M.signalPos[0];
+      const sy = playOy + M.signalPos[1] + (sigAmber ? 0 : 3);
+      if (isNight || M.moodId === 'dusk') {
+        ctx.fillStyle = sigCol;
+        ctx.globalAlpha = 0.28;
+        ctx.fillRect(sx - 1, sy - 1, 4, 4);
+        ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = sigCol;
+      ctx.fillRect(sx, sy, 2, 2);
     }
 
     // 7. FOREGROUND PLANE: dark steel overpass safety balustrade
@@ -530,7 +656,7 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
   }
 
   resize();
-  applyMoodTheme(currentPack.manifest.ui);
+  applyMoodTheme(currentPack.manifest.ui, currentPack.manifest.skyZenith);
 
   // Instant 0 ms viewport resize listener
   const onResize = () => {
@@ -554,14 +680,29 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
       pausedTime = t;
       if (t !== null) drawFrame(t);
     },
-    /** Dynamically swap mood packs at runtime (~30 ms, zero page reload). */
-    async setMood(moodId) {
-      const next = await loadMoodPack(moodId);
+    /**
+     * Lazily load and switch to another mood pack at runtime (cached after first load).
+     * Guarded against out-of-order resolution during rapid switching.
+     * @param {string} moodId
+     * @param {(progress: { loaded: number, total: number, layerId?: string }) => void} [onProgress]
+     */
+    async setMood(moodId, onProgress) {
+      const seq = ++moodSeq;
+      const fromCache = isMoodLoaded(moodId);
+      const next = await loadMoodPack(moodId, onProgress);
+      if (seq !== moodSeq) {
+        return { moodId: next.manifest.moodId, applied: false, fromCache };
+      }
       currentPack = next;
-      applyMoodTheme(next.manifest.ui);
+      applyMoodTheme(next.manifest.ui, next.manifest.skyZenith);
+      resize();
       const t = pausedTime !== null ? pausedTime : (performance.now() - startMs) / 1000;
       drawFrame(t);
+      window.dispatchEvent(new CustomEvent('aozora:moodchange', { detail: { moodId: next.manifest.moodId } }));
+      return { moodId: next.manifest.moodId, applied: true, fromCache };
     },
+    getMoodId: () => currentPack.manifest.moodId,
+    isMoodLoaded,
     getLayout: () => ({ ...layout }),
     dispose() {
       cancelAnimationFrame(rafId);
