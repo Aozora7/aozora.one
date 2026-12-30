@@ -10,11 +10,11 @@ Guide for coding agents working in `aozora.one`.
 
 The codebase has a strict split between the **live browser runtime** and the **offline WebGL2 art pipeline**:
 
-- **Live browser runtime** (`index.html`, `styles.css`, `config.js`, `main.js`, `src/tz-coords.js`, `src/time.js`, `src/runtime.js`, `src/commands.js`, `src/ui.js`):
+- **Live browser runtime** (`index.html`, `styles.css`, `config.js`, `main.js`, `src/tz-coords.js`, `src/time.js`, `src/runtime.js`, `src/runtime/*`, `src/commands.js`, `src/ui.js`, `src/ui/*`):
   - Pure static ES modules with zero external runtime dependencies and no bundler.
-  - **NEVER import `engine/pixelcore.js`, `src/moods.js`, or `src/scene.js` from any live runtime file.** Importing the offline engine into the live bundle defeats instant startup and pulls WebGL2 baking code into the browser.
+  - **NEVER import `engine/pixelcore.js`, `src/moods.js`, `src/scene.js`, or `src/scene/*` from any live runtime file.** Importing the offline engine into the live bundle defeats instant startup and pulls WebGL2 baking code into the browser.
   - Composites pre-rendered, palette-snapped PNG layers from `assets/moods/<mood>/` onto a 2D canvas.
-- **Offline asset exporter** (`scripts/export-layers.mjs`, `scripts/export.html`, `src/scene.js`, `src/moods.js`, `engine/`):
+- **Offline asset exporter** (`scripts/export-layers.mjs`, `scripts/export.html`, `src/scene.js`, `src/scene/*`, `src/moods.js`, `engine/`):
   - Uses Node 22+ and headless Chrome/Edge over CDP to bake procedural scenes via the bundled [`pixelcore`](https://github.com/xikhar/pixelcore) WebGL2 deferred lighting engine into tightly-trimmed RGBA PNG layers + `manifest.json` under `assets/moods/<mood>/`.
   - Runs offline only whenever scene geometry, lighting, or mood palettes change.
 
@@ -27,12 +27,22 @@ The codebase has a strict split between the **live browser runtime** and the **o
 | `styles.css` | Pixel-art desktop bar, recessed system tray, tray popover menu, scrollable terminal window, `ls -l` rows, shell autocomplete menu, login screen, and responsive layout rules synced to `--ui-*` CSS variables. |
 | `main.js` | Entry point: resolves initial time-of-day mood, applies immediate fallback theme tokens, mounts login screen, lazily loads only the active mood pack, starts the canvas runtime, syncs local clock boundaries in `auto` mode, and exposes `window.__aozora`. |
 | `src/tz-coords.js` | Compact zero-dependency IANA time zone → `[lat, lon]` lookup table (418 `zone.tab` cities + CLDR/ICU and legacy aliases) for coarse, permission-free sunrise/sunset estimation. Non-geographic zones (`UTC`, `Etc/*`) resolve to `null`. |
-| `src/time.js` | Shared zero-dependency solar astronomy resolver (`computeSolarPosition`, `computeSolarSchedule`, `resolveMoodForSolar`, `resolveTimeOfDay`, `wallClockToUtcMs`), static fallback schedule (`DEFAULT_SCHEDULE`, `resolveMoodForHour`, `resolveMoodForDate`), and UI theme tokens (`MOOD_IDS`, `MOOD_PRESETS`, `isValidMoodId`) shared between live runtime (`main.js`) and offline exporter (`src/moods.js`). |
-| `src/runtime.js` | 2D Canvas compositor, integer pixel scaling (`computeViewportLayout`), lazy mood pack loader (`loadMoodPack`) with in-memory cache (`packCache`) and in-flight promise deduplication (`pendingLoads`), race-safe `setMood()`, and mood-aware live animations (stars, birds, clouds, beacons, glints, steam, distant shuttle, commuter train + headlight beam, swaying catenary wires, wind-swayed tree canopies). |
-| `src/commands.js` | Extensible zero-dependency terminal command registry (`createCommandRegistry`: `whoami`, `ls -l` rendering `CONFIG.projects` with `href` on each project name, and `clear`). |
-| `src/ui.js` | Pixel-art OS login screen (`mountLoginScreen`), desktop top bar, constant-size scrollable terminal runner with streaming output, delegated clipboard copy, single-line inline autocomplete suggestions after the prompt, 16×16 integer-rect crispEdges SVG icon library, and accessible system tray time-of-day popover (`mountProfileUi`). |
+| `src/time.js` | Shared zero-dependency solar astronomy resolver (`computeSolarPosition`, `computeSolarSchedule`, `resolveMoodForSolar`, `resolveTimeOfDay`, `getWallClockParts`, `wallClockToUtcMs`), static fallback schedule (`DEFAULT_SCHEDULE`, `resolveMoodForHour`, `resolveMoodForDate`), and UI theme tokens (`MOOD_IDS`, `MOOD_PRESETS`, `isValidMoodId`) shared between live runtime (`main.js`) and offline exporter (`src/moods.js`). |
+| `src/runtime.js` | 2D Canvas runtime orchestrator (`createCityRuntime`), smooth crossfade offscreen buffer pool, race-safe `setMood()`, and re-exports from `src/runtime/packs.js`. |
+| `src/runtime/packs.js` | Lazy mood pack loader (`loadMoodPack`) with in-memory cache (`packCache`) and in-flight promise/progress deduplication (`pendingLoads`), document theme sync (`applyMoodTheme`), and integer pixel viewport layout (`computeViewportLayout`). |
+| `src/runtime/render.js` | Whole-pixel 2D Canvas pack renderer (`renderMoodPack`) and mood-aware live animations (stars, birds, clouds, beacons, glints, steam, distant shuttle, commuter train + headlight beam, swaying catenary wires, wind-swayed tree canopies). |
+| `src/commands.js` | Extensible zero-dependency terminal command registry (`createCommandRegistry`: `whoami`, `ls -l` rendering `CONFIG.projects` with `href` on each project name, and `clear`) plus HTML escaping (`escHtml`). |
+| `src/ui.js` | Desktop top bar, constant-size scrollable terminal runner with streaming output, delegated clipboard copy, single-line inline autocomplete suggestions after the prompt (`mountProfileUi`), and re-export of `mountLoginScreen`. |
+| `src/ui/icons.js` | 16×16 integer-rect crispEdges SVG pixel icon library (`PIXEL_ICONS`, `iconSvg`). |
+| `src/ui/login.js` | Pixel-art OS login screen (`mountLoginScreen`) and shared `<title>`/`<meta>` updater (`applyDocumentMetadata`). |
+| `src/ui/tray.js` | Accessible system tray time-of-day popover markup/controller (`renderTrayMarkup`, `initTimeTray`) and shared circular roving keyboard navigation (`bindRovingFocus`). |
 | `src/moods.js` | Offline WebGL2 lighting, haze, celestial flags, activity flags, material ramps, and ≤ 256-color palette builders for `dawn`, `day`, `dusk`, and `night`. |
-| `src/scene.js` | Procedural 7-plane (`sky`, `bg4`, `bg3`, `bg2`, `trees`, `bg1`, `surface`/`viaduct` + `train`, `fore`) 1280×560 panoramic Tokyo cityscape with 16 s seamless loop (`LOOP_T = 16`). |
+| `src/scene.js` | Offline 8-layer panoramic Tokyo cityscape orchestrator (`createCityScene`, `LOOP_T = 16`, `EXPORT_LAYER_IDS`, `computeWorldMetrics`, layer export isolation & metadata). |
+| `src/scene/sky.js` | Offline sky gradient, stars, dithered crescent moon (`paintPixelMoon`), and mood-specific cumulus/stratiform cloud painters (`createSkyStage`). |
+| `src/scene/architecture.js` | Offline Tokyo skyscraper, mixed-use neighborhood building, rooftop billboard, vertical banner (`paintTower`), and Tokyo Tower spire (`paintTokyoSpire`) painters. |
+| `src/scene/foliage.js` | Offline pocket-park tree & shrub painters (`paintClusterTree`, `paintParkShrub`), `TREE_SPECS` clearing layout, and `trees` layer stage (`createTreesStage`). |
+| `src/scene/layers.js` | Offline cityscape depth-plane stages (`createBg4Stage`, `createBg3Stage`, `createBg2Stage`, `createBg1Stage`, `createViaductStage`, `createForeStage`). |
+| `src/scene/movers.js` | Offline dynamic actors (5-car commuter train, catenary wires, ambient movers) and Z-depth layer slicer (`filterBakedLayerByZ`). |
 | `scripts/export-layers.mjs` | Offline headless Chrome exporter (`--mood <id[,id...]>`, `--all`, `--w`, `--h`, `--seed`). Zero external npm dependencies (includes built-in PNG codec & CDP WebSocket client). |
 | `scripts/export.html` | Offline WebGL2 harness loaded by `export-layers.mjs`. |
 | `assets/moods/<id>/` | Exported `manifest.json` + 10 pre-lit transparent PNG layers (`sky`, `bg4`, `bg3`, `bg2`, `trees`, `bg1`, `viaduct_back`, `viaduct_front`, `train`, `fore`). |
@@ -95,7 +105,7 @@ Always visually inspect rendered desktop, portrait, and mobile screenshots in he
 ## Visual & Engineering Invariants
 
 - **Whole-pixel crispness:** Canvas uses `imageSmoothingEnabled = false` and integer CSS scale `--px` (`2x` on compact mobile viewports, `3x` on desktop/1440p/ultrawide). Never apply fractional scaling, sub-pixel transforms, or anti-aliased strokes to pixel art.
-- **Pixel SVG icons:** All icons in `src/ui.js` (`PIXEL_ICONS`) use `viewBox="0 0 16 16" shape-rendering="crispEdges"` with integer `<rect>` primitives only.
-- **Palette & animation budgets:** Each mood in `src/moods.js` must fit within 256 palette colors (`paletteBudget`). Offline scene loops close over `LOOP_T = 16` seconds; live runtime movers in `src/runtime.js` use viewport-invariant world-pixel velocities (`px/s`) with seamless periodic wrap strides so relative speeds stay physically coordinated (`zenith/high clouds < mid clouds < low clouds < distant bg2 shuttle < bird flock < foreground train`).
+- **Pixel SVG icons:** All icons in `src/ui/icons.js` (`PIXEL_ICONS`) use `viewBox="0 0 16 16" shape-rendering="crispEdges"` with integer `<rect>` primitives only.
+- **Palette & animation budgets:** Each mood in `src/moods.js` must fit within 256 palette colors (`paletteBudget`). Offline scene loops close over `LOOP_T = 16` seconds; live runtime movers in `src/runtime/render.js` use viewport-invariant world-pixel velocities (`px/s`) with seamless periodic wrap strides so relative speeds stay physically coordinated (`zenith/high clouds < mid clouds < low clouds < distant bg2 shuttle < bird flock < foreground train`).
 - **Theme sync:** UI colors in `styles.css` must reference `--ui-*` tokens (not hardcoded daylight hex colors) so switching moods harmonizes the top bar, system tray, popover, terminal chrome, login screen, and canvas backdrop.
 - **Clean repository:** Ignored directories (`/.agents`, `/.local`, `/references`, `/shots`, `/out`, `/clips`) are local art/verification artifacts and must not be committed. Keep `.nojekyll` and `CNAME` intact for GitHub Pages.

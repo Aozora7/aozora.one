@@ -105,10 +105,13 @@ Additional moods can be switched dynamically via the desktop tray icon, `?mood=<
 ├── src/
 │   ├── tz-coords.js           # Compact IANA time zone -> [lat, lon] lookup for permission-free solar math
 │   ├── time.js                # Zero-dependency solar schedule resolver, fallback hours & UI theme presets
-│   ├── runtime.js             # Lightweight 2D canvas cityscape compositor & lazy mood pack cache
+│   ├── runtime.js             # Lightweight 2D canvas runtime orchestrator & crossfade loop
+│   ├── runtime/               # Lazy mood pack cache (packs.js) & live 2D canvas renderer (render.js)
 │   ├── commands.js            # Extensible terminal command registry (whoami, ls -l, clear)
-│   ├── ui.js                  # Terminal window, autocomplete runner, 16x16 pixel icons & tray switcher
-│   ├── scene.js               # Procedural pixel-art cityscape definition (offline export only)
+│   ├── ui.js                  # Terminal window, desktop bar & autocomplete runner
+│   ├── ui/                    # Pixel SVG icons (icons.js), login screen (login.js) & time tray (tray.js)
+│   ├── scene.js               # Procedural pixel-art cityscape orchestrator (offline export only)
+│   ├── scene/                 # Sky, architecture, foliage, depth layers & dynamic actors (offline export only)
 │   └── moods.js               # Full pixelcore lighting & palette presets (offline export only)
 ├── scripts/
 │   ├── export-layers.mjs      # Offline headless Chrome layer exporter (--mood / --all)
