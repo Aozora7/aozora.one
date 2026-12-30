@@ -12,6 +12,143 @@
 const TAU = Math.PI * 2;
 const DEFAULT_TRANSITION_MS = 800;
 
+/**
+ * Physically coordinated world-pixel velocities (px/s), invariant to viewport width:
+ *   zenith highClouds (1.0..1.875) < sky clouds by altitude (2.0, 4.25, 7.0)
+ *   < distant bg2 shuttle (20.0, 1/4-scale match for ~120 km/h)
+ *   < bird flock (26.0, graceful mid-sky cruise)
+ *   < foreground viaduct train (80.0, 48 px/car -> ~120 km/h)
+ */
+const FORE_TRAIN_SPEED = 80.0;
+const FORE_TRAIN_PERIOD = 20.0; // span = 1600 px (> 1280 world + 238 train + 34 beam)
+const FORE_TRAIN_PHASE_PX = 438;
+
+const FAR_TRAIN_SPEED = -20.0;  // exact 1/4 perspective ratio vs foreground train
+const FAR_TRAIN_STRIDE = 640;   // period = 32 s (2 * LOOP_T)
+const FAR_TRAIN_PHASE_PX = 180;
+
+const BIRD_SPEED = 26.0;
+const BIRD_STRIDE = 832;        // period = 32 s (2 * LOOP_T)
+const BIRD_PHASE_PX = 500;
+const BIRD_CYCLE_S = 3.2;       // 10 flap-glide cycles per 32 s stride
+
+/** Tall-portrait zenith clouds (baseOy > 0), ordered highest/slowest -> lowest/faster. */
+const HIGH_CLOUD_DEFS = [
+  { yFrac: 0.16, w: 40, h: 8,  speed: 1.0,   stride: 512, phase: 234 },
+  { yFrac: 0.28, w: 58, h: 12, speed: 1.25,  stride: 640, phase: 496 },
+  { yFrac: 0.56, w: 72, h: 14, speed: 1.5,   stride: 576, phase: 198 },
+  { yFrac: 0.92, w: 54, h: 10, speed: 1.875, stride: 480, phase: 74  },
+];
+
+/** Sky drifting cloud lanes with altitude-differentiated speeds & scale. */
+const SKY_CLOUD_LANES = [
+  { alt: 'high', yFrac: 0.10, speed: 2.0,  stride: 512, phase: 472, dayW: 16, wispW: 24, alphaScale: 0.80 },
+  { alt: 'mid',  yFrac: 0.48, speed: 4.25, stride: 544, phase: 196, dayW: 22, wispW: 30, alphaScale: 0.92 },
+  { alt: 'low',  yFrac: 0.90, speed: 7.0,  stride: 448, phase: 136, dayW: 28, wispW: 38, alphaScale: 1.00 },
+];
+
+/**
+ * 3/4 side-profile flying bird sprites heading right (+x).
+ * Each pose lists [dx, dy, w, h, tone] (tone 0 = body/near wing, tone 1 = far wing)
+ * plus vertical lift offset `bodyDy` coupled to wing thrust.
+ * Poses: 0 UP, 1 MID_DOWN, 2 DOWN, 3 MID_UP, 4 GLIDE.
+ */
+const BIRD_SPRITES = {
+  lg: [
+    // 0: UP (peak upstroke, wings swept high in 3/4 V)
+    { bodyDy: 1, rects: [[-2, 0, 5, 1, 0], [-1, -1, 2, 1, 0], [-2, -2, 1, 1, 0], [1, -1, 1, 1, 1], [0, -2, 1, 1, 1], [-1, -3, 1, 1, 1]] },
+    // 1: MID_DOWN (power stroke driving past horizontal)
+    { bodyDy: 0, rects: [[-2, 0, 5, 1, 0], [-1, 1, 2, 1, 0], [0, -1, 2, 1, 1]] },
+    // 2: DOWN (deep thrust below belly, body lifts -1 px)
+    { bodyDy: -1, rects: [[-2, 0, 5, 1, 0], [-1, 1, 2, 1, 0], [-2, 2, 1, 1, 0], [1, 1, 1, 1, 1], [0, 2, 1, 1, 1]] },
+    // 3: MID_UP (wrist-flexed recovery upstroke)
+    { bodyDy: 0, rects: [[-2, 0, 5, 1, 0], [-2, -1, 2, 1, 0], [1, -1, 1, 1, 1], [0, -2, 1, 1, 1]] },
+    // 4: GLIDE (outstretched soaring gull dihedral)
+    { bodyDy: 0, rects: [[-2, 0, 5, 1, 0], [-3, 1, 3, 1, 0], [-1, -1, 2, 1, 1]] },
+  ],
+  sm: [
+    // 0: UP
+    { bodyDy: 1, rects: [[-1, 0, 4, 1, 0], [-1, -1, 1, 1, 0], [-2, -2, 1, 1, 0], [0, -1, 1, 2, 1]] },
+    // 1: MID_DOWN
+    { bodyDy: 0, rects: [[-1, 0, 4, 1, 0], [-1, 1, 1, 1, 0], [0, -1, 1, 1, 1]] },
+    // 2: DOWN
+    { bodyDy: -1, rects: [[-1, 0, 4, 1, 0], [-1, 1, 1, 1, 0], [-2, 2, 1, 1, 0], [0, 1, 1, 1, 1]] },
+    // 3: MID_UP
+    { bodyDy: 0, rects: [[-1, 0, 4, 1, 0], [-2, -1, 1, 1, 0], [0, -1, 1, 1, 1]] },
+    // 4: GLIDE
+    { bodyDy: 0, rects: [[-1, 0, 4, 1, 0], [-2, 1, 2, 1, 0], [-1, -1, 2, 1, 1]] },
+  ],
+};
+
+/** Loose asymmetric echelon flock: closer lead birds ('lg') + distant trailing birds ('sm'). */
+const BIRD_FLOCK = [
+  { dx: 0,   dy: 0,  size: /** @type {'lg'|'sm'} */ ('lg'), phase: 0.00, flapFrac: 0.56, flaps: 4, driftP: 0.10 },
+  { dx: -13, dy: -6, size: /** @type {'lg'|'sm'} */ ('lg'), phase: 0.23, flapFrac: 0.52, flaps: 3, driftP: 0.37 },
+  { dx: -11, dy: 7,  size: /** @type {'lg'|'sm'} */ ('lg'), phase: 0.57, flapFrac: 0.58, flaps: 4, driftP: 0.64 },
+  { dx: -24, dy: 1,  size: /** @type {'lg'|'sm'} */ ('sm'), phase: 0.81, flapFrac: 0.50, flaps: 3, driftP: 0.82 },
+  { dx: -31, dy: -8, size: /** @type {'lg'|'sm'} */ ('sm'), phase: 0.39, flapFrac: 0.54, flaps: 3, driftP: 0.25 },
+  { dx: -39, dy: 5,  size: /** @type {'lg'|'sm'} */ ('sm'), phase: 0.66, flapFrac: 0.60, flaps: 4, driftP: 0.51 },
+];
+
+/** Positive modulo in [0, m). @param {number} n @param {number} m */
+function posMod(n, m) {
+  const r = n % m;
+  return r < 0 ? r + m : r;
+}
+
+/**
+ * Invoke `fn(screenX, worldX)` for every periodic world-space instance visible in `[-margin, viewW + margin]`.
+ * Keeps world-pixel velocity constant across mobile, 1080p, 1440p, and ultrawide viewports.
+ *
+ * @param {number} baseOx
+ * @param {number} viewW
+ * @param {number} t
+ * @param {number} speedPxPerSec
+ * @param {number} stride
+ * @param {number} phasePx
+ * @param {number} margin
+ * @param {(screenX: number, worldX: number) => void} fn
+ */
+function forEachTiledX(baseOx, viewW, t, speedPxPerSec, stride, phasePx, margin, fn) {
+  const viewMinWorld = -baseOx - margin;
+  const viewMaxWorld = viewW - baseOx + margin;
+  const shift = posMod(phasePx + speedPxPerSec * t, stride);
+  const kStart = Math.floor((viewMinWorld - shift) / stride);
+  const kEnd = Math.ceil((viewMaxWorld - shift) / stride);
+  for (let k = kStart; k <= kEnd; k++) {
+    const worldX = k * stride + shift;
+    if (worldX < viewMinWorld || worldX > viewMaxWorld) continue;
+    fn(Math.round(baseOx + worldX), worldX);
+  }
+}
+
+/**
+ * Resolve pose index (0..4) and vertical flight arc offset (whole px) for one bird at time `t`.
+ * Uses an asymmetric flap-burst + soaring-glide cadence with individual phase offsets.
+ *
+ * @param {typeof BIRD_FLOCK[number]} bird
+ * @param {number} t
+ */
+function sampleBirdFlight(bird, t) {
+  const u = posMod(t / BIRD_CYCLE_S + bird.phase, 1);
+  if (u < bird.flapFrac) {
+    const burstU = u / bird.flapFrac;
+    const strokeU = (burstU * bird.flaps) % 1;
+    // Asymmetric wingbeat: lingering peak -> brisk power downstroke -> lift trough -> recovery
+    let pose = 3;
+    if (strokeU < 0.26) pose = 0;
+    else if (strokeU < 0.44) pose = 1;
+    else if (strokeU < 0.68) pose = 2;
+    // Gentle climb across the active flap burst (+1 -> -1 px)
+    const climbDy = Math.round(1 - burstU * 2);
+    return { pose, arcDy: climbDy };
+  }
+  // Outstretched soaring glide: crests slightly then settles gently before next flap burst
+  const glideU = (u - bird.flapFrac) / (1 - bird.flapFrac);
+  const settleDy = Math.round(-1 + glideU * 2);
+  return { pose: 4, arcDy: settleDy };
+}
+
 /** Smooth ease-in-out cubic curve for atmospheric time-of-day crossfades. @param {number} u */
 function easeInOutCubic(u) {
   const c = Math.max(0, Math.min(1, u));
@@ -409,70 +546,61 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
         targetCtx.globalAlpha = 1;
       }
 
-      // Mood-characteristic high-altitude clouds on tall portrait displays (keep day cumulus unchanged)
-      const highClouds = [
-        { x: Math.round(W * 0.20), y: Math.round(baseOy * 0.28), w: 58, h: 12 },
-        { x: Math.round(W * 0.78), y: Math.round(baseOy * 0.56), w: 72, h: 14 },
-        { x: Math.round(W * 0.32), y: Math.round(baseOy * 0.92), w: 54, h: 10 },
-        { x: Math.round(W * 0.72), y: Math.round(baseOy * 0.16), w: 40, h: 8 },
-      ];
-      if (M.moodId === 'day') {
-        for (const hc of highClouds) {
-          const cx0 = hc.x - (hc.w >> 1);
-          const topW = Math.round(hc.w * 0.48) & ~1;
-          targetCtx.fillStyle = hex(C.cloud[6]);
-          targetCtx.fillRect(cx0 + Math.round(hc.w * 0.34), hc.y - 4, topW, 4);
-          targetCtx.fillRect(cx0 + 6, hc.y, hc.w - 10, 4);
-          targetCtx.fillStyle = hex(C.cloud[5]);
-          targetCtx.fillRect(cx0 + 2, hc.y + 4, hc.w - 4, 2);
-          targetCtx.fillStyle = hex(C.cloud[2]);
-          targetCtx.fillRect(cx0, hc.y + 6, hc.w - 2, 2);
-          targetCtx.fillStyle = hex(C.cloud[1]);
-          targetCtx.fillRect(cx0 + 4, hc.y + 8, hc.w - 10, 2);
-        }
-      } else if (isNight) {
-        // Ultra-slender nocturnal high cirrus wisps (no chunky night cumulus!)
-        for (const hc of highClouds) {
-          const rw = Math.round(hc.w * 1.15) & ~1;
-          const cx0 = hc.x - (rw >> 1);
-          targetCtx.fillStyle = hex(C.cloud[3]);
-          targetCtx.fillRect(cx0 + 10, hc.y, rw - 20, 2);
-          targetCtx.fillStyle = hex(C.cloud[1]);
-          targetCtx.fillRect(cx0 + 2, hc.y + 2, rw - 4, 2);
-          targetCtx.fillStyle = hex(C.cloud[0]);
-          targetCtx.fillRect(cx0 + 14, hc.y + 4, Math.max(8, rw - 28), 2);
-        }
-      } else if (M.moodId === 'dusk') {
-        // Quiet muted twilight altocumulus ribbons (restrained contrast against dark cobalt upper sky)
-        for (const hc of highClouds) {
-          const rw = Math.round(hc.w * 1.15) & ~1;
-          const cx0 = hc.x - (rw >> 1);
-          targetCtx.fillStyle = hex(C.cloud[1]);
-          targetCtx.fillRect(cx0 + 8, hc.y, rw - 16, 2);
-          targetCtx.fillStyle = hex(C.cloud[2]);
-          targetCtx.fillRect(cx0 + 2, hc.y + 2, rw - 4, 2);
-          targetCtx.fillStyle = hex(C.cloud[3]);
-          targetCtx.fillRect(cx0 + 10, hc.y + 4, Math.max(8, rw - 20), 2);
-        }
-      } else {
-        // Dawn: calm slender morning cirrus ribbons
-        for (const hc of highClouds) {
-          const rw = Math.round(hc.w * 1.25) & ~1;
-          const cx0 = hc.x - (rw >> 1);
-          targetCtx.fillStyle = hex(C.cloud[6]);
-          targetCtx.fillRect(cx0 + 10, hc.y, rw - 18, 2);
-          targetCtx.fillStyle = hex(C.cloud[5]);
-          targetCtx.fillRect(cx0 + 2, hc.y + 2, rw - 4, 2);
-          targetCtx.fillStyle = hex(C.cloud[2]);
-          targetCtx.fillRect(cx0 + 6, hc.y + 4, rw - 12, 2);
-        }
+      // Mood-characteristic high-altitude clouds on tall portrait displays (gentle altitude-sheared drift)
+      for (const def of HIGH_CLOUD_DEFS) {
+        const hy = Math.round(baseOy * def.yFrac);
+        forEachTiledX(baseOx, W, t, def.speed, def.stride, def.phase, def.w + 24, (hx) => {
+          if (M.moodId === 'day') {
+            const cx0 = hx - (def.w >> 1);
+            const topW = Math.round(def.w * 0.48) & ~1;
+            targetCtx.fillStyle = hex(C.cloud[6]);
+            targetCtx.fillRect(cx0 + Math.round(def.w * 0.34), hy - 4, topW, 4);
+            targetCtx.fillRect(cx0 + 6, hy, def.w - 10, 4);
+            targetCtx.fillStyle = hex(C.cloud[5]);
+            targetCtx.fillRect(cx0 + 2, hy + 4, def.w - 4, 2);
+            targetCtx.fillStyle = hex(C.cloud[2]);
+            targetCtx.fillRect(cx0, hy + 6, def.w - 2, 2);
+            targetCtx.fillStyle = hex(C.cloud[1]);
+            targetCtx.fillRect(cx0 + 4, hy + 8, def.w - 10, 2);
+          } else if (isNight) {
+            // Ultra-slender nocturnal high cirrus wisps (no chunky night cumulus!)
+            const rw = Math.round(def.w * 1.15) & ~1;
+            const cx0 = hx - (rw >> 1);
+            targetCtx.fillStyle = hex(C.cloud[3]);
+            targetCtx.fillRect(cx0 + 10, hy, rw - 20, 2);
+            targetCtx.fillStyle = hex(C.cloud[1]);
+            targetCtx.fillRect(cx0 + 2, hy + 2, rw - 4, 2);
+            targetCtx.fillStyle = hex(C.cloud[0]);
+            targetCtx.fillRect(cx0 + 14, hy + 4, Math.max(8, rw - 28), 2);
+          } else if (M.moodId === 'dusk') {
+            // Quiet muted twilight altocumulus ribbons (restrained contrast against dark cobalt upper sky)
+            const rw = Math.round(def.w * 1.15) & ~1;
+            const cx0 = hx - (rw >> 1);
+            targetCtx.fillStyle = hex(C.cloud[1]);
+            targetCtx.fillRect(cx0 + 8, hy, rw - 16, 2);
+            targetCtx.fillStyle = hex(C.cloud[2]);
+            targetCtx.fillRect(cx0 + 2, hy + 2, rw - 4, 2);
+            targetCtx.fillStyle = hex(C.cloud[3]);
+            targetCtx.fillRect(cx0 + 10, hy + 4, Math.max(8, rw - 20), 2);
+          } else {
+            // Dawn: calm slender morning cirrus ribbons
+            const rw = Math.round(def.w * 1.25) & ~1;
+            const cx0 = hx - (rw >> 1);
+            targetCtx.fillStyle = hex(C.cloud[6]);
+            targetCtx.fillRect(cx0 + 10, hy, rw - 18, 2);
+            targetCtx.fillStyle = hex(C.cloud[5]);
+            targetCtx.fillRect(cx0 + 2, hy + 2, rw - 4, 2);
+            targetCtx.fillStyle = hex(C.cloud[2]);
+            targetCtx.fillRect(cx0 + 6, hy + 4, rw - 12, 2);
+          }
+        });
       }
     } else {
       targetCtx.fillStyle = mixRgbHex(topRgb, topRgb, 0);
       targetCtx.fillRect(0, 0, W, H);
     }
 
-    // 1. SKY + subtle twinkling stars (night/twilight) + gliding bird flock (day/dawn/dusk) + slow pufflets
+    // 1. SKY + subtle twinkling stars (night/twilight) + altitude-differentiated slow drifting clouds
     const [skyOx, skyOy] = drawLayer('sky');
 
     if (cel.stars && M.starTwinkles?.length) {
@@ -488,72 +616,58 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
       targetCtx.globalAlpha = 1;
     }
 
-    if (cel.birds !== false) {
-      const skySpan = W + 160;
-      const birdU = cycle(t + 1.5, T, 1);
-      const flockX = Math.round(-60 + birdU * skySpan);
-      const flockY = Math.round(Math.max(20, Math.min(H - 220, baseOy + WORLD_H - 240)));
-      const wingUp = Math.floor(cycle(t, T, 24) * 2) === 0;
-      const birdOffsets = [[0, 0], [-9, 3], [-17, -3], [-24, 5], [-31, 1]];
-      for (let i = 0; i < birdOffsets.length; i++) {
-        const [bx, by] = birdOffsets[i];
-        const bob = ((i + (wingUp ? 1 : 0)) % 2 === 0) ? 0 : 1;
-        const wx = flockX + bx, wy = flockY + by + bob;
-        targetCtx.globalAlpha = 0.80;
-        targetCtx.fillStyle = hex(C.steel[2]);
-        targetCtx.fillRect(wx, wy, 2, 2);
-        targetCtx.globalAlpha = 0.72;
-        targetCtx.fillStyle = hex(C.steel[3]);
-        targetCtx.fillRect(wx - 2, wy - (wingUp ? 1 : 0), 2, 1);
-        targetCtx.fillRect(wx + 2, wy - (wingUp ? 1 : 0), 2, 1);
-      }
-    }
-
     if (cel.cloudPuffs !== false) {
-      const puffBaseY = Math.max(18, baseOy > 30 ? Math.round(baseOy * 0.55) : 18);
-      for (let i = 0; i < 3; i++) {
-        const cu = cycle(t + i * (T / 3), T, 1);
-        const wx = Math.round(-80 + cu * (W + 170));
-        const wy = Math.round(puffBaseY + i * (baseOy > 30 ? 44 : 18));
-        if (M.moodId === 'day') {
-          const cw = 18 + (i % 2) * 8;
-          targetCtx.globalAlpha = 0.72;
-          targetCtx.fillStyle = hex(C.cloud[6]);
-          targetCtx.fillRect(wx + 4, wy - 2, cw - 8, 2);
-          targetCtx.fillRect(wx + 2, wy, cw - 2, 2);
-          targetCtx.fillStyle = hex(C.cloud[2]);
-          targetCtx.fillRect(wx, wy + 2, cw, 2);
-          targetCtx.fillStyle = hex(C.cloud[1]);
-          targetCtx.fillRect(wx + 2, wy + 4, cw - 4, 2);
-        } else if (isNight) {
-          // Thin nocturnal drifting cirrus wisps (never puffy cumulus!)
-          const cw = 28 + (i % 2) * 12;
-          targetCtx.globalAlpha = 0.36;
-          targetCtx.fillStyle = hex(C.cloud[3]);
-          targetCtx.fillRect(wx + 6, wy, cw - 12, 2);
-          targetCtx.fillStyle = hex(C.cloud[1]);
-          targetCtx.fillRect(wx, wy + 2, cw, 2);
-        } else if (M.moodId === 'dusk') {
-          // Quiet muted evening cloud wisps (never louder than the foreground!)
-          const cw = 24 + (i % 2) * 10;
-          targetCtx.globalAlpha = 0.46;
-          targetCtx.fillStyle = hex(C.cloud[2]);
-          targetCtx.fillRect(wx + 4, wy, cw - 8, 2);
-          targetCtx.fillStyle = hex(C.cloud[3]);
-          targetCtx.fillRect(wx, wy + 2, cw, 2);
-          targetCtx.fillStyle = hex(C.cloud[4]);
-          targetCtx.fillRect(wx + 6, wy + 4, cw - 12, 2);
-        } else {
-          // Dawn: slender flat-bottomed morning cirrus streaks
-          const cw = 28 + (i % 2) * 12;
-          targetCtx.globalAlpha = 0.66;
-          targetCtx.fillStyle = hex(C.cloud[6]);
-          targetCtx.fillRect(wx + 6, wy, cw - 10, 2);
-          targetCtx.fillStyle = hex(C.cloud[3]);
-          targetCtx.fillRect(wx, wy + 2, cw, 2);
-          targetCtx.fillStyle = hex(C.cloud[2]);
-          targetCtx.fillRect(wx + 4, wy + 4, cw - 8, 2);
-        }
+      const skyTopY = baseOy > 30 ? Math.round(baseOy + 28) : 16;
+      const skylineY = baseOy + (L.bg4 ? L.bg4.trimY : 349);
+      const skyBotY = Math.max(skyTopY + 38, Math.min(H - 180, skylineY + 8));
+      for (const lane of SKY_CLOUD_LANES) {
+        const wy = Math.round(skyTopY + (skyBotY - skyTopY) * lane.yFrac);
+        const isHigh = lane.alt === 'high';
+        forEachTiledX(baseOx, W, t, lane.speed, lane.stride, lane.phase, 64, (wx) => {
+          if (M.moodId === 'day') {
+            const cw = lane.dayW;
+            targetCtx.globalAlpha = 0.72 * lane.alphaScale;
+            targetCtx.fillStyle = hex(C.cloud[6]);
+            if (!isHigh) targetCtx.fillRect(wx + 4, wy - 2, cw - 8, 2);
+            targetCtx.fillRect(wx + 2, wy, cw - 4, 2);
+            targetCtx.fillStyle = hex(C.cloud[2]);
+            targetCtx.fillRect(wx, wy + 2, cw, 2);
+            targetCtx.fillStyle = hex(C.cloud[1]);
+            targetCtx.fillRect(wx + 2, wy + 4, cw - 4, 2);
+          } else if (isNight) {
+            // Thin nocturnal drifting cirrus wisps (never puffy cumulus!)
+            const cw = lane.wispW;
+            targetCtx.globalAlpha = 0.34 * lane.alphaScale;
+            targetCtx.fillStyle = hex(C.cloud[3]);
+            targetCtx.fillRect(wx + 6, wy, Math.max(8, cw - 12), 2);
+            targetCtx.fillStyle = hex(C.cloud[1]);
+            targetCtx.fillRect(wx, wy + 2, cw, 2);
+          } else if (M.moodId === 'dusk') {
+            // Quiet muted evening cloud wisps (never louder than the foreground!)
+            const cw = lane.wispW - 4;
+            targetCtx.globalAlpha = 0.44 * lane.alphaScale;
+            targetCtx.fillStyle = hex(C.cloud[2]);
+            targetCtx.fillRect(wx + 4, wy, Math.max(8, cw - 8), 2);
+            targetCtx.fillStyle = hex(C.cloud[3]);
+            targetCtx.fillRect(wx, wy + 2, cw, 2);
+            if (!isHigh) {
+              targetCtx.fillStyle = hex(C.cloud[4]);
+              targetCtx.fillRect(wx + 6, wy + 4, Math.max(8, cw - 12), 2);
+            }
+          } else {
+            // Dawn: slender flat-bottomed morning cirrus streaks
+            const cw = lane.wispW;
+            targetCtx.globalAlpha = 0.64 * lane.alphaScale;
+            targetCtx.fillStyle = hex(C.cloud[6]);
+            targetCtx.fillRect(wx + 6, wy, Math.max(8, cw - 10), 2);
+            targetCtx.fillStyle = hex(C.cloud[3]);
+            targetCtx.fillRect(wx, wy + 2, cw, 2);
+            if (!isHigh) {
+              targetCtx.fillStyle = hex(C.cloud[2]);
+              targetCtx.fillRect(wx + 4, wy + 4, Math.max(8, cw - 8), 2);
+            }
+          }
+        });
       }
     }
     targetCtx.globalAlpha = 1;
@@ -595,37 +709,59 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
     }
     targetCtx.globalAlpha = 1;
 
-    // 4. BG2 (mid-city skyline) + distant commuter shuttle gliding right-to-left
-    const [bg2Ox, bg2Oy] = drawLayer('bg2');
-    const farSpan = WORLD_W + 160;
-    const farU = cycle(t + 2.0, T, 1);
-    const farX = Math.round(bg2Ox + WORLD_W + 60 - farU * farSpan);
-    const farY = bg2Oy + M.farBridgeY - 3;
-    if (act.distantTrainLit) {
-      targetCtx.globalAlpha = 0.92;
-      targetCtx.fillStyle = hex(C.train[1]);
-      targetCtx.fillRect(farX, farY, 36, 3);
-      targetCtx.fillStyle = hex(litPalette[0]);
-      for (let wx = 2; wx < 34; wx += 4) {
-        if (wx === 10 || wx === 22) continue;
-        targetCtx.fillRect(farX + wx, farY + 1, 2, 1);
-      }
-      targetCtx.fillStyle = hex(C.signal[3]);
-      targetCtx.fillRect(farX, farY + 1, 2, 1);
-      targetCtx.fillStyle = hex(C.signal[0]);
-      targetCtx.fillRect(farX + 34, farY + 1, 2, 1);
-    } else {
-      targetCtx.globalAlpha = 0.85;
-      targetCtx.fillStyle = hex(C.train[4]);
-      targetCtx.fillRect(farX, farY, 36, 3);
-      targetCtx.globalAlpha = 0.78;
-      targetCtx.fillStyle = hex(C.stripe[2]);
-      targetCtx.fillRect(farX, farY + 2, 36, 1);
-      targetCtx.globalAlpha = 0.70;
-      targetCtx.fillStyle = hex(C.steel[2]);
-      targetCtx.fillRect(farX + 11, farY, 1, 3);
-      targetCtx.fillRect(farX + 23, farY, 1, 3);
+    // 3b. MID-SKY BIRD FLOCK (drawn in front of drifting clouds & distant hazy skyline)
+    if (cel.birds !== false) {
+      const flockY = Math.round(Math.max(22, Math.min(H - 220, baseOy + WORLD_H - 238)));
+      const bodyCol = hex(M.moodId === 'dusk' ? C.steel[0] : C.steel[1]);
+      const farWingCol = hex(M.moodId === 'dusk' ? C.steel[2] : C.steel[3]);
+      forEachTiledX(baseOx, W, t, BIRD_SPEED, BIRD_STRIDE, BIRD_PHASE_PX, 64, (flockX) => {
+        for (const bird of BIRD_FLOCK) {
+          const { pose, arcDy } = sampleBirdFlight(bird, t);
+          const sprite = BIRD_SPRITES[bird.size][pose];
+          const driftX = Math.round(Math.sin(TAU * (t / 16 + bird.driftP)) * 2);
+          const bx = flockX + bird.dx + driftX;
+          const by = flockY + bird.dy + arcDy + sprite.bodyDy;
+          const baseAlpha = bird.size === 'lg' ? 0.88 : 0.70;
+          for (const [rx, ry, rw, rh, tone] of sprite.rects) {
+            targetCtx.globalAlpha = tone === 0 ? baseAlpha : baseAlpha * 0.84;
+            targetCtx.fillStyle = tone === 0 ? bodyCol : farWingCol;
+            targetCtx.fillRect(bx + rx, by + ry, rw, rh);
+          }
+        }
+      });
+      targetCtx.globalAlpha = 1;
     }
+
+    // 4. BG2 (mid-city skyline) + distant commuter shuttle gliding right-to-left (1/4 scale = 20 px/s)
+    const [bg2Ox, bg2Oy] = drawLayer('bg2');
+    const farY = bg2Oy + M.farBridgeY - 3;
+    forEachTiledX(bg2Ox, W, t, FAR_TRAIN_SPEED, FAR_TRAIN_STRIDE, FAR_TRAIN_PHASE_PX, 48, (farX) => {
+      if (act.distantTrainLit) {
+        targetCtx.globalAlpha = 0.92;
+        targetCtx.fillStyle = hex(C.train[1]);
+        targetCtx.fillRect(farX, farY, 36, 3);
+        targetCtx.fillStyle = hex(litPalette[0]);
+        for (let wx = 2; wx < 34; wx += 4) {
+          if (wx === 10 || wx === 22) continue;
+          targetCtx.fillRect(farX + wx, farY + 1, 2, 1);
+        }
+        targetCtx.fillStyle = hex(C.signal[3]);
+        targetCtx.fillRect(farX, farY + 1, 2, 1);
+        targetCtx.fillStyle = hex(C.signal[0]);
+        targetCtx.fillRect(farX + 34, farY + 1, 2, 1);
+      } else {
+        targetCtx.globalAlpha = 0.85;
+        targetCtx.fillStyle = hex(C.train[4]);
+        targetCtx.fillRect(farX, farY, 36, 3);
+        targetCtx.globalAlpha = 0.78;
+        targetCtx.fillStyle = hex(C.stripe[2]);
+        targetCtx.fillRect(farX, farY + 2, 36, 1);
+        targetCtx.globalAlpha = 0.70;
+        targetCtx.fillStyle = hex(C.steel[2]);
+        targetCtx.fillRect(farX + 11, farY, 1, 3);
+        targetCtx.fillRect(farX + 23, farY, 1, 3);
+      }
+    });
     targetCtx.globalAlpha = 1;
 
     // 4b. TREES (dedicated grounded park & avenue tree layer between bg2 and bg1) + clean zero-ghost canopy wind sway
@@ -700,10 +836,12 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
     const [playOx, playOy] = drawLayer('viaduct_back');
 
     const trainLayer = L.train;
+    let foreTrainWorldX = -9999;
     if (trainLayer) {
-      const span = WORLD_W + trainLayer.w + 180;
-      const u = cycle(t + 4.2, T, 1);
-      const trainWorldX = Math.round(-trainLayer.w - 60 + u * span);
+      const span = FORE_TRAIN_SPEED * FORE_TRAIN_PERIOD;
+      const offset = posMod(FORE_TRAIN_PHASE_PX + FORE_TRAIN_SPEED * t, span);
+      const trainWorldX = Math.round(-trainLayer.w - 42 + offset);
+      foreTrainWorldX = trainWorldX;
       targetCtx.drawImage(trainLayer.img, playOx + trainWorldX, playOy + trainLayer.trimY);
 
       // Stepped pixel headlight beam along the rail ahead of the train at dawn / dusk / night
@@ -754,11 +892,14 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
       }
     }
 
-    // Trackside railway signal glowing aspect
+    // Trackside railway signal glowing aspect (switches to amber caution while train occupies block ahead)
     if (M.signalPos) {
-      const sigAmber = pulse(t + 1.0, T, 1, 0.78, 0.20) > 0.2;
+      const sigX = M.signalPos[0];
+      const trainW = trainLayer ? trainLayer.w : 238;
+      const blockOccupied = foreTrainWorldX + trainW >= sigX && foreTrainWorldX < sigX + 320;
+      const sigAmber = blockOccupied;
       const sigCol = hex(sigAmber ? C.signal[1] : C.signal[2]);
-      const sx = playOx + M.signalPos[0];
+      const sx = playOx + sigX;
       const sy = playOy + M.signalPos[1] + (sigAmber ? 0 : 3);
       if (isNight || M.moodId === 'dusk') {
         targetCtx.fillStyle = sigCol;
