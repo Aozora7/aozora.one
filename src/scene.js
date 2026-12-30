@@ -39,16 +39,19 @@ export function computeWorldMetrics(W, H) {
 /**
  * Paint geometric straight-line anime pixel-art cumulus clouds:
  * built strictly from stacked horizontal, vertical, and 45°-chamfered octagonal blocks (no circles,
- * no blobby noise!) quantized to 2 px grid steps, with crisp rectilinear/45° sunlit cream-ivory
- * upper-right volumes stepping cleanly into pale aqua and cool teal-cerulean shadow blocks.
+ * no blobby noise!) quantized to 2 px grid steps, with crisp rectilinear/45° sunlit upper-right
+ * volumes stepping cleanly into cool shadow blocks (or moody moonlit silhouettes at night).
  * @param {any} pb
  * @param {Array<{ x: number, y: number, rx: number, ry: number, bevel?: number }>} blocks
  * @param {number[]} cloudRamp
  * @param {number} seed
+ * @param {{ darkMode?: boolean, trackMask?: Uint8Array }} [opts]
  */
-function paintCumulusCluster(pb, blocks, cloudRamp, seed = 1) {
+function paintCumulusCluster(pb, blocks, cloudRamp, seed = 1, opts = {}) {
   if (!blocks.length) return;
   const rng = makeRng(seed + 71);
+  const darkMode = Boolean(opts.darkMode);
+  const trackMask = opts.trackMask;
   /** @type {Array<{ x: number, y: number, rx: number, ry: number, bev: number }>} */
   const shapes = [];
   for (const b of blocks) {
@@ -111,25 +114,94 @@ function paintCumulusCluster(pb, blocks, cloudRamp, seed = 1) {
       const deepSh  = fieldAt(x - 10, y + 10);
 
       let tone;
-      if (shade <= 0.02) {
-        // Crisp cool cerulean-teal underside ledge (thin grounded shadow line)
+      if (darkMode) {
+        // Atmospheric night clouds: deep indigo silhouettes with delicate silver-blue moonlit upper-right rims
+        if (shade <= 0.04) {
+          tone = cloudRamp[0];
+        } else if (sunNear <= 0.14) {
+          tone = cloudRamp[5];
+        } else if (sunNear <= 0.28 || sunFar <= 0.18) {
+          tone = cloudRamp[4];
+        } else if (deepSh <= 0.14) {
+          tone = cloudRamp[1];
+        } else {
+          tone = cloudRamp[2];
+        }
+      } else if (shade <= 0.02) {
+        // Crisp cool underside ledge (thin grounded shadow line)
         tone = cloudRamp[1];
       } else if (deepSh <= 0.10 && sunNear > 0.16) {
-        // Compact pale-aqua lower-left shadow block
+        // Compact lower-left shadow block
         tone = cloudRamp[2];
       } else if (sunNear <= 0.16 || sunFar <= 0.18) {
-        // Generous luminous sunlit warm cream-ivory volume (bright backdrop for dark building silhouettes!)
+        // Generous luminous sunlit upper-right volume (bright backdrop for dark building silhouettes!)
         tone = cloudRamp[6];
       } else if (sunFar <= 0.42) {
-        // Warm pale sunlit cream mid-plane
+        // Warm sunlit mid-plane
         tone = cloudRamp[5];
       } else {
-        // Inner warm-mint cloud body (still brighter & warmer than distant skyscrapers!)
+        // Inner cloud body
         tone = cloudRamp[3];
       }
       pb.rect(x, y, 2, 2, tone);
+      if (trackMask) {
+        for (let dy = 0; dy < 2; dy++) {
+          for (let dx = 0; dx < 2; dx++) {
+            const idx = (y + dy) * pb.w + (x + dx);
+            if (idx >= 0 && idx < trackMask.length) trackMask[idx] = 1;
+          }
+        }
+      }
     }
   }
+}
+
+/**
+ * Paint a crisp pixel-art crescent moon with a subtle stepped moonlight halo on the sky plane.
+ * @param {any} pb @param {number} cx @param {number} cy @param {number} r @param {any} R
+ */
+function paintPixelMoon(pb, cx, cy, r, R) {
+  const outerR = r + 10;
+  const x0 = Math.max(0, Math.floor(cx - outerR));
+  const x1 = Math.min(pb.w - 1, Math.ceil(cx + outerR));
+  const y0 = Math.max(0, Math.floor(cy - outerR));
+  const y1 = Math.min(pb.h - 1, Math.ceil(cy + outerR));
+
+  // Stepped 2 px quantized soft halo rings behind the crescent
+  pb.brush({ z: 1.0, occ: 0, emis: 0, nx: 0, ny: 0 });
+  for (let y = y0 & ~1; y <= y1; y += 2) {
+    for (let x = x0 & ~1; x <= x1; x += 2) {
+      const dx = x + 1 - cx;
+      const dy = y + 1 - cy;
+      const d = Math.hypot(dx, dy);
+      if (d <= r + 9 && d > r + 4) {
+        pb.rect(x, y, 2, 2, R.cloud[3]);
+      } else if (d <= r + 4 && d > r) {
+        pb.rect(x, y, 2, 2, R.cloud[4]);
+      }
+    }
+  }
+
+  // Crisp waxing crescent body (moon circle minus offset shadow disc)
+  const cutX = cx - Math.round(r * 0.48);
+  const cutY = cy - Math.round(r * 0.22);
+  const cutR = r * 0.88;
+  for (let y = Math.max(0, cy - r); y <= Math.min(pb.h - 1, cy + r); y++) {
+    for (let x = Math.max(0, cx - r); x <= Math.min(pb.w - 1, cx + r); x++) {
+      const d1 = Math.hypot(x - cx, y - cy);
+      if (d1 > r) continue;
+      const d2 = Math.hypot(x - cutX, y - cutY);
+      if (d2 < cutR) {
+        // Subtle dark earthshine disc
+        if (d1 < r - 1) pb.rect(x, y, 1, 1, R.cloud[2]);
+        continue;
+      }
+      const litEdge = d2 > cutR + 1.4 && x >= cx - 1;
+      pb.brush({ z: 1.0, occ: 0, emis: litEdge ? 82 : 54, nx: 0, ny: 0 });
+      pb.rect(x, y, 1, 1, litEdge ? R.windowLit[2] : R.cloud[6]);
+    }
+  }
+  pb.brush({ z: 1.0, occ: 0, emis: 0, nx: 0, ny: 0 });
 }
 
 /**
@@ -262,14 +334,17 @@ function paintParkShrub(pb, cx, groundY, w, h, z, R, seed) {
  * Paint a protruding vertical Japanese shop banner/signboard on a building side.
  * @param {any} pb @param {number} x @param {number} y @param {number} w @param {number} h
  * @param {number} z @param {number} bgCol @param {number} borderCol @param {number} glyphCol @param {number} seed
+ * @param {number} [signEmis]
  */
-function paintVerticalBanner(pb, x, y, w, h, z, bgCol, borderCol, glyphCol, seed) {
+function paintVerticalBanner(pb, x, y, w, h, z, bgCol, borderCol, glyphCol, seed, signEmis = 0) {
   const rng = makeRng(seed);
   // Crisp dark steel mounting brackets & frame
   pb.brush({ z: z - 0.004, occ: 0, emis: 0, nx: 0.35, ny: -0.2 });
   pb.rect(x - 1, y - 1, w + 2, h + 2, borderCol);
+  pb.brush({ z: z - 0.004, occ: 0, emis: Math.round(signEmis * 0.55), nx: 0.35, ny: -0.2 });
   pb.rect(x, y, w, h, bgCol);
   // Crisp geometric 2px horizontal/vertical pixel glyph clusters (reads cleanly like stylized kanji signage)
+  pb.brush({ z: z - 0.004, occ: 0, emis: signEmis, nx: 0.35, ny: -0.2 });
   for (let gy = y + 2; gy <= y + h - 4; gy += 4) {
     const gw = Math.max(2, w - 2);
     const kind = Math.floor(rng() * 3);
@@ -283,21 +358,22 @@ function paintVerticalBanner(pb, x, y, w, h, z, bgCol, borderCol, glyphCol, seed
       if (gw >= 4) pb.rect(x + w - 3, gy + 1, 2, 1, glyphCol);
     }
   }
+  pb.brush({ z: z - 0.004, occ: 0, emis: 0, nx: 0.35, ny: -0.2 });
 }
 
 /**
  * Paint a 3D rooftop steel-frame billboard sign with a bold geometric diamond/stripe motif.
  * @param {any} pb @param {number} x @param {number} roofY @param {number} w @param {number} h
- * @param {number} z @param {any} R @param {'red'|'blue'|'gold'} theme
+ * @param {number} z @param {any} R @param {'red'|'blue'|'gold'} theme @param {number} [signEmis]
  */
-function paintRooftopBillboard(pb, x, roofY, w, h, z, R, theme) {
+function paintRooftopBillboard(pb, x, roofY, w, h, z, R, theme, signEmis = 0) {
   const stiltH = 5;
   const topY = roofY - stiltH - h;
   const sideW = Math.max(3, Math.round(w * 0.28));
   const frontW = w - sideW;
 
   // Open steel lattice truss legs supporting the rooftop billboard
-  pb.brush({ z: z - 0.002, occ: 0, nx: 0.2, ny: -0.2 });
+  pb.brush({ z: z - 0.002, occ: 0, emis: 0, nx: 0.2, ny: -0.2 });
   pb.rect(x + 1, roofY - stiltH, 2, stiltH + 1, R.steel[1]);
   pb.rect(x + w - 3, roofY - stiltH, 2, stiltH + 1, R.steel[1]);
   pb.rect(x + 1, roofY - 3, w - 2, 1, R.steel[2]);
@@ -307,15 +383,17 @@ function paintRooftopBillboard(pb, x, roofY, w, h, z, R, theme) {
   const bgSide = theme === 'red' ? R.towerRed[1] : theme === 'blue' ? R.stripe[0] : R.warmWall[2];
   const accent = theme === 'red' ? R.signal[1] : theme === 'blue' ? R.signal[3] : R.towerRed[2];
 
-  // Shaded side face + sunlit front face
-  pb.brush({ z: z - 0.003, occ: 0, nx: -0.6, ny: 0 });
+  // Shaded side face + sunlit/backlit front face
+  pb.brush({ z: z - 0.003, occ: 0, emis: 0, nx: -0.6, ny: 0 });
   pb.rect(x, topY, sideW, h, bgSide);
-  pb.brush({ z: z - 0.004, occ: 0, nx: 0.35, ny: -0.25 });
+  pb.brush({ z: z - 0.004, occ: 0, emis: Math.round(signEmis * 0.45), nx: 0.35, ny: -0.25 });
   pb.rect(x + sideW, topY, frontW, h, bgFront);
   // Crisp outer top highlight lip
+  pb.brush({ z: z - 0.004, occ: 0, emis: 0, nx: 0.35, ny: -0.25 });
   pb.rect(x, topY, w, 1, R.signal[3]);
 
   // Bold geometric graphic motif (diamond or dual stripe emblem)
+  pb.brush({ z: z - 0.004, occ: 0, emis: signEmis, nx: 0.35, ny: -0.25 });
   const cx = x + sideW + (frontW >> 1);
   const cy = topY + (h >> 1);
   if (frontW >= 10 && h >= 10) {
@@ -325,6 +403,7 @@ function paintRooftopBillboard(pb, x, roofY, w, h, z, R, theme) {
   } else {
     pb.rect(x + sideW + 2, cy - 1, Math.max(2, frontW - 4), 2, accent);
   }
+  pb.brush({ z: z - 0.004, occ: 0, emis: 0, nx: 0.35, ny: -0.25 });
 }
 
 /**
@@ -337,7 +416,8 @@ function paintRooftopBillboard(pb, x, roofY, w, h, z, R, theme) {
  *   gloss?: number, seed: number, roofStyle?: 'flat'|'setback'|'slant'|'spire'|'penthouse'|'mixed',
  *   balcony?: boolean, tank?: boolean, antenna?: boolean, windowScale?: 'tiny'|'small'|'med',
  *   mixedUse?: boolean, awning?: 'red'|'gold'|null, banner?: 'red'|'blue'|'green'|'gold'|null,
- *   billboard?: 'red'|'blue'|'gold'|null, railingColor?: number|null, fasciaColor?: number|null, R?: any }} o
+ *   billboard?: 'red'|'blue'|'gold'|null, railingColor?: number|null, fasciaColor?: number|null,
+ *   litShare?: number, windowEmis?: number, R?: any }} o
  */
 function paintTower(pb, o) {
   const { x, baseY, w, h, z, ramp, body, seed } = o;
@@ -347,6 +427,15 @@ function paintTower(pb, o) {
   const frontW = Math.max(3, w - sideW);
   const detail = o.detail ?? 1;
   const cell = o.cell ?? 5;
+  const litShare = o.litShare ?? 0;
+  const windowEmis = o.windowEmis ?? 0;
+  const signEmis = windowEmis > 0 ? Math.round(windowEmis * 0.72) : 0;
+  const litPalette = o.R?.windowLit || [0xffda78, 0xff9e44, 0xfff0c4, 0x84dcff];
+  /** Pick a realistic warm tungsten / amber / ivory / occasional cool-cyan office light tone. */
+  const pickLitColor = (/** @type {() => number} */ rfn) => {
+    const p = rfn();
+    return p < 0.50 ? litPalette[0] : p < 0.72 ? litPalette[1] : p < 0.88 ? litPalette[2] : litPalette[3];
+  };
   const patKind = o.pattern ?? 'panels';
   const pat = detail >= 0.45 && patKind !== 'none'
     ? patternOf(patKind, { cell, jitter: 0.04, relief: detail > 0.7 ? 2 : 1, seed })
@@ -404,8 +493,21 @@ function paintTower(pb, o) {
       let floorIdx = 0;
       for (let fy = topY + capH + 3; fy < baseY - 12; fy += floorH) {
         // Dark recessed interior band with crisp sunlit glass mullions
+        pb.brush({ z: z - 0.001, occ: 0, emis: 0, nx: 0.28, ny: -0.22 });
         pb.rect(frontX + 2, fy, frontW - 4, 5, o.R ? o.R.windowDk[0] : ramp[0]);
         pb.rect(frontX + 2, fy, frontW - 4, 1, o.R ? o.R.windowDk[3] : ramp[Math.min(ramp.length - 1, body + 2)]);
+        // Glowing interior room panes at dawn / dusk / night
+        if (litShare > 0 && windowEmis > 0) {
+          for (let rx = frontX + 2; rx < x + w - 4; rx += 6) {
+            const rw = Math.min(5, x + w - 2 - rx);
+            if (rw >= 3 && rng() < litShare * 1.05) {
+              const lc = pickLitColor(rng);
+              pb.brush({ z: z - 0.002, occ: 0, emis: windowEmis, nx: 0.28, ny: -0.22 });
+              pb.rect(rx + 1, fy + 1, Math.max(2, rw - 1), 3, lc);
+            }
+          }
+          pb.brush({ z: z - 0.001, occ: 0, emis: 0, nx: 0.28, ny: -0.22 });
+        }
         // Vertical window frame mullions
         for (let mx = frontX + 6; mx < x + w - 4; mx += 6) {
           pb.rect(mx, fy, 1, 5, ramp[Math.min(ramp.length - 1, body + 1)]);
@@ -424,15 +526,17 @@ function paintTower(pb, o) {
       // Vibrant horizontal shop fascia header & striped awning along lower mixed-use facade!
       const fasciaY = Math.min(baseY - 14, topY + h - 18);
       if (o.fasciaColor && fasciaY > topY + 10) {
-        pb.brush({ z: z - 0.003, occ: 0, nx: 0.35, ny: -0.2 });
+        pb.brush({ z: z - 0.003, occ: 0, emis: Math.round(signEmis * 0.45), nx: 0.35, ny: -0.2 });
         pb.rect(frontX, fasciaY, frontW, 5, o.fasciaColor);
+        pb.brush({ z: z - 0.003, occ: 0, emis: signEmis, nx: 0.35, ny: -0.2 });
         pb.rect(frontX + 2, fasciaY + 2, Math.max(4, Math.round(frontW * 0.45)), 2, o.R ? o.R.signal[3] : ramp[ramp.length - 1]);
+        pb.brush({ z: z - 0.003, occ: 0, emis: 0, nx: 0.35, ny: -0.2 });
       }
       if (o.awning && o.R && fasciaY > topY + 10) {
         const awY = fasciaY + 5;
         const awCol = o.awning === 'red' ? o.R.towerRed[2] : o.R.signal[1];
         const awWhite = o.R.signal[3];
-        pb.brush({ z: z - 0.004, occ: 0, nx: 0.2, ny: -0.6 });
+        pb.brush({ z: z - 0.004, occ: 0, emis: 0, nx: 0.2, ny: -0.6 });
         for (let ax = frontX; ax < x + w; ax += 4) {
           const sw = Math.min(2, x + w - ax);
           pb.rect(ax, awY, sw, 3, awCol);
@@ -446,11 +550,33 @@ function paintTower(pb, o) {
       const winW = 2;
 
       for (let wy = topY + capH + 2; wy < baseY - 5; wy += stepY) {
+        const floorLitBias = litShare > 0 ? (rng() < 0.42 ? 1.45 : 0.45) : 0;
         if (o.balcony && wScale === 'med') {
+          pb.brush({ z: z - 0.001, occ: 0, emis: 0, nx: 0.28, ny: -0.22 });
           pb.rect(frontX + 2, wy, Math.max(2, frontW - 4), 2, ramp[Math.max(0, body - 2)]);
+          if (litShare > 0 && windowEmis > 0 && frontW >= 8) {
+            for (let rx = frontX + 2; rx < x + w - 4; rx += 6) {
+              if (rng() < litShare * floorLitBias) {
+                pb.brush({ z: z - 0.002, occ: 0, emis: windowEmis, nx: 0.28, ny: -0.22 });
+                pb.rect(rx, wy, Math.min(4, x + w - 2 - rx), 2, pickLitColor(rng));
+              }
+            }
+            pb.brush({ z: z - 0.001, occ: 0, emis: 0, nx: 0.28, ny: -0.22 });
+          }
           pb.rect(frontX + 2, wy + 2, Math.max(2, frontW - 4), 1, ramp[Math.min(ramp.length - 1, body + 1)]);
         } else if (wScale === 'tiny') {
-          if (rng() > 0.28) {
+          if (litShare > 0 && windowEmis > 0) {
+            // Distant horizon skyscrapers: crisp lit office floor bands & clusters!
+            if (rng() < litShare * 0.72) {
+              const segW = Math.max(2, Math.round((frontW - 2) * (0.35 + rng() * 0.55)));
+              const segX = frontX + 1 + Math.floor(rng() * Math.max(1, (frontW - 2) - segW + 1));
+              pb.brush({ z: z - 0.002, occ: 0, emis: Math.round(windowEmis * 0.88), nx: 0.28, ny: -0.22 });
+              pb.rect(segX, wy, segW, 2, pickLitColor(rng));
+              pb.brush({ z: z - 0.001, occ: 0, emis: 0, nx: 0.28, ny: -0.22 });
+            } else if (rng() > 0.35) {
+              pb.rect(frontX + 1, wy, Math.max(2, frontW - 2), 2, ramp[Math.max(0, body - 1)]);
+            }
+          } else if (rng() > 0.28) {
             const litBand = rng() < 0.18;
             pb.rect(
               frontX + 1,
@@ -461,8 +587,24 @@ function paintTower(pb, o) {
             );
           }
         } else {
+          // Coherent office-floor lighting runs so night skyscrapers read like real Tokyo towers (not random noise)
+          let runLit = false;
+          let runCol = litPalette[0];
           for (let wx = frontX + 1; wx < x + w - winW; wx += stepX) {
             const r = rng();
+            if (litShare > 0 && windowEmis > 0) {
+              const stayLit = runLit && rng() < 0.55;
+              const startLit = !runLit && r < litShare * floorLitBias * 0.75;
+              if (stayLit || startLit) {
+                if (!runLit) runCol = pickLitColor(rng);
+                runLit = true;
+                pb.brush({ z: z - 0.002, occ: 0, emis: windowEmis, nx: 0.28, ny: -0.22 });
+                pb.rect(wx, wy, winW, winH, runCol);
+                pb.brush({ z: z - 0.001, occ: 0, emis: 0, nx: 0.28, ny: -0.22 });
+                continue;
+              }
+              runLit = false;
+            }
             if (r < 0.12) continue;
             const tone = r < 0.26
               ? ramp[Math.min(ramp.length - 1, body + 2)]
@@ -473,13 +615,19 @@ function paintTower(pb, o) {
       }
     }
 
-    // Subtle shaded window slits on left flank
+    // Subtle shaded window slits on left flank (with sparse warm lit windows at dusk/night)
     if (sideW >= 5 && wScale !== 'tiny') {
-      pb.brush({ z: z + 0.002, occ: 0, emis: 0, nx: -0.7, ny: 0 });
       const syStep = o.mixedUse ? 8 : (wScale === 'med' ? 5 : 4);
       for (let wy = topY + capH + 3; wy < baseY - 5; wy += syStep) {
-        pb.rect(x + 1, wy, Math.max(2, sideW - 2), 2, ramp[Math.max(0, body - 3)]);
+        if (litShare > 0 && windowEmis > 0 && rng() < litShare * 0.42) {
+          pb.brush({ z: z + 0.001, occ: 0, emis: Math.round(windowEmis * 0.85), nx: -0.7, ny: 0 });
+          pb.rect(x + 1, wy, Math.max(2, sideW - 2), 2, pickLitColor(rng));
+        } else {
+          pb.brush({ z: z + 0.002, occ: 0, emis: 0, nx: -0.7, ny: 0 });
+          pb.rect(x + 1, wy, Math.max(2, sideW - 2), 2, ramp[Math.max(0, body - 3)]);
+        }
       }
+      pb.brush({ z: z + 0.002, occ: 0, emis: 0, nx: -0.7, ny: 0 });
     }
   }
 
@@ -492,7 +640,7 @@ function paintTower(pb, o) {
     paintTower(pb, {
       x: sx, baseY: topY + 1, w: sw, h: sh, z: z - 0.002, ramp, body,
       sideShare: 0.30, pattern: patKind, cell, detail, gloss: o.gloss,
-      seed: seed + 17, roofStyle: 'penthouse', windowScale: wScale, R: o.R,
+      seed: seed + 17, roofStyle: 'penthouse', windowScale: wScale, litShare, windowEmis, R: o.R,
     });
   } else if (roof === 'spire' && w >= 12) {
     const sw = Math.round(w * 0.56);
@@ -501,7 +649,7 @@ function paintTower(pb, o) {
     paintTower(pb, {
       x: sx, baseY: topY + 1, w: sw, h: sh, z: z - 0.002, ramp, body,
       sideShare: 0.30, pattern: patKind, cell, detail, gloss: o.gloss,
-      seed: seed + 23, roofStyle: 'flat', windowScale: wScale, R: o.R,
+      seed: seed + 23, roofStyle: 'flat', windowScale: wScale, litShare, windowEmis, R: o.R,
     });
     const cw = Math.max(5, Math.round(sw * 0.44));
     const ch = Math.max(6, Math.round(sh * 0.48));
@@ -585,7 +733,7 @@ function paintTower(pb, o) {
     const bw = Math.min(18, Math.max(12, Math.round(w * 0.45)));
     const bh = 11;
     const bx = x + Math.round((w - bw) * 0.55);
-    paintRooftopBillboard(pb, bx, topY, bw, bh, z - 0.003, o.R, o.billboard);
+    paintRooftopBillboard(pb, bx, topY, bw, bh, z - 0.003, o.R, o.billboard, signEmis);
   }
 
   // Protruding vertical Japanese signboard/banner on facade edge
@@ -599,18 +747,21 @@ function paintTower(pb, o) {
       : o.banner === 'green' ? o.R.foliage[2]
       : o.R.signal[1];
     const glyphCol = o.banner === 'gold' ? o.R.steel[0] : o.R.signal[3];
-    paintVerticalBanner(pb, bx, by, bw, bh, z - 0.004, bgCol, o.R.steel[0], glyphCol, seed + 88);
+    paintVerticalBanner(pb, bx, by, bw, bh, z - 0.004, bgCol, o.R.steel[0], glyphCol, seed + 88, signEmis);
   }
 }
 
 /**
  * Paint a tapered Tokyo-Tower-inspired red-and-white lattice communications spire on bg4.
- * @param {any} pb @param {number} cx @param {number} baseY @param {number} h @param {number} z @param {any} R
+ * Supports iconic warm amber-orange landmark illumination at dusk and night.
+ * @param {any} pb @param {number} cx @param {number} baseY @param {number} h @param {number} z @param {any} R @param {number} [glowEmis]
  */
-function paintTokyoSpire(pb, cx, baseY, h, z, R) {
+function paintTokyoSpire(pb, cx, baseY, h, z, R, glowEmis = 0) {
   const topY = baseY - h;
   const red = R.towerRed;
   const white = R.train;
+  const litAccent = R.windowLit ? R.windowLit[1] : 0xffa448;
+  const deckGlow = R.windowLit ? R.windowLit[0] : 0xffda78;
 
   pb.brush({ z, occ: 0, emis: 0 });
   for (let row = 0; row < h; row++) {
@@ -630,26 +781,29 @@ function paintTokyoSpire(pb, cx, baseY, h, z, R) {
     const litTone = ramp[Math.min(ramp.length - 1, isRed ? 3 : 4)];
     const midTone = ramp[Math.min(ramp.length - 1, isRed ? 2 : 3)];
     const shadeTone = ramp[Math.max(0, isRed ? 1 : 2)];
+    const frameEmis = glowEmis > 0 && u >= 0.24 && u < 0.86 ? Math.round(glowEmis * (isRed ? 0.55 : 0.35)) : 0;
 
     if (u < 0.24) {
-      pb.brush({ z, occ: 0, nx: 0.4, ny: -0.4 });
-      pb.rect(cx - 1, y, 2, 1, litTone);
+      // Keep slender top antenna spire crisp structural steel/red-white (no lightsaber glare!)
+      pb.brush({ z, occ: 0, emis: 0, nx: 0.4, ny: -0.4 });
+      pb.rect(cx - 1, y, 2, 1, isRed ? red[2] : white[2]);
     } else {
       const legW = Math.max(2, Math.round(halfW * 0.28));
-      pb.brush({ z, occ: 0, nx: -0.65, ny: -0.2 });
+      pb.brush({ z, occ: 0, emis: Math.round(frameEmis * 0.6), nx: -0.65, ny: -0.2 });
       pb.rect(cx - halfW, y, legW, 1, shadeTone);
-      pb.brush({ z, occ: 0, nx: 0.65, ny: -0.35 });
-      pb.rect(cx + halfW - legW, y, legW, 1, litTone);
+      pb.brush({ z, occ: 0, emis: frameEmis, nx: 0.65, ny: -0.35 });
+      pb.rect(cx + halfW - legW, y, legW, 1, glowEmis > 80 && row % 3 === 0 ? litAccent : litTone);
 
       if (u < 0.86) {
         const phase = row % 5;
         const span = Math.max(0, halfW - legW);
         if (phase === 0 || phase === 2) {
-          pb.brush({ z: z + 0.002, occ: 0, nx: 0.1, ny: -0.2 });
-          pb.rect(cx - span, y, span * 2, 1, midTone);
+          const trussEmis = glowEmis > 0 && phase === 0 ? Math.round(glowEmis * 0.78) : frameEmis;
+          pb.brush({ z: z + 0.002, occ: 0, emis: trussEmis, nx: 0.1, ny: -0.2 });
+          pb.rect(cx - span, y, span * 2, 1, glowEmis > 80 && phase === 0 ? litAccent : midTone);
         } else if (span >= 3) {
           const dx = Math.round((phase / 5) * span);
-          pb.brush({ z: z + 0.002, occ: 0, nx: 0.2, ny: -0.2 });
+          pb.brush({ z: z + 0.002, occ: 0, emis: frameEmis, nx: 0.2, ny: -0.2 });
           pb.rect(cx - dx - 1, y, 2, 1, midTone);
           pb.rect(cx + dx - 1, y, 2, 1, litTone);
         }
@@ -667,9 +821,10 @@ function paintTokyoSpire(pb, cx, baseY, h, z, R) {
       { ramp: white, body: 3, occ: 0 },
       { z: z - 0.003 },
     );
-    pb.brush({ z: z - 0.004, occ: 0, nx: 0.3, ny: -0.2 });
-    pb.rect(cx - (dw >> 1) + 2, dy + 2, dw - 4, Math.max(2, dh - 4), R.windowDk[1]);
+    pb.brush({ z: z - 0.004, occ: 0, emis: glowEmis > 0 ? Math.min(126, Math.round(glowEmis * 1.05)) : 0, nx: 0.3, ny: -0.2 });
+    pb.rect(cx - (dw >> 1) + 2, dy + 2, dw - 4, Math.max(2, dh - 4), glowEmis > 0 ? deckGlow : R.windowDk[1]);
   }
+  pb.brush({ z: z - 0.004, occ: 0, emis: 0, nx: 0, ny: 0 });
 
   return [cx, topY];
 }
@@ -729,6 +884,14 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
   let treeBoxes = [];
   /** @type {{ x: number, y: number }[]} */
   let steamVentsBg1 = [];
+  /** @type {{ x: number, y: number, phase: number, bright: boolean }[]} */
+  let starTwinkles = [];
+
+  const litShare = mood.activity.litWindowShare ?? 0;
+  const winEmis = mood.activity.windowEmis ?? 0;
+  const rimCol = mood.rimColor ?? 0xfff8dc;
+  const rimScale = mood.rimScale ?? 1.0;
+  const isNight = mood.id === 'night';
 
   // Coordinated pocket-park / green-avenue groves sitting on the dedicated `trees` layer
   // between `bg2` and `bg1`. `bg1` opens natural street/park clearings around these slots so
@@ -755,17 +918,18 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
   let farBridgeY = 0;
 
   const stages = [
-    // 1. SKY: vivid turquoise-cerulean summer sky + chunky billowing cream-over-aqua cumulus towers & pufflets!
+    // 1. SKY: mood-tuned banded sky + celestial moon/stars (night/twilight) + sculpted cumulus towers!
     {
       name: 'sky',
       paint(ctx) {
         const L = ctx.layers.sky;
         const [, horizonY] = atLayer('sky', 0, 44);
+        starTwinkles = [];
 
-        // Upper-altitude zenith sky gradient above the canonical 270p horizon band (vivid summer cerulean!)
+        // Upper-altitude zenith sky gradient above the canonical 270p horizon band
         const gradTop = Math.max(0, horizonY - 275);
         if (gradTop > 0) {
-          const zenithRamp = rampFrom([0x12629e, 0x176ea6, mood.skyStops[0]], 4);
+          const zenithRamp = rampFrom(mood.zenithStops || [0x12629e, 0x176ea6, mood.skyStops[0]], 4);
           skyGradient(L, 0, 0, L.w, gradTop + 4, zenithRamp, {
             seam: 2,
             warp: 3,
@@ -775,16 +939,77 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           });
         }
 
-        // Main vivid turquoise-to-mint daytime sky band anchored to the horizon so 810p, 1080p, and 1440p match in color
+        // Main banded mood sky anchored to the horizon
         const mainH = Math.max(120, L.h - gradTop);
+        const sg = mood.skyGlow || { xFrac: 0.72, yOff: 130, rFrac: 0.65, steps: 2 };
         skyGradient(L, 0, gradTop, L.w, mainH, skyRamp, {
           seam: 2,
           warp: 3,
           warpFreq: 0.005,
           curve: 1.12,
           seed: seed + 11,
-          glow: { x: L.w * 0.72, y: Math.max(gradTop + 20, horizonY - 130), r: Math.max(130, mainH * 0.65), steps: 2 },
+          glow: { x: L.w * sg.xFrac, y: Math.max(gradTop + 20, horizonY - sg.yOff), r: Math.max(110, mainH * sg.rFrac), steps: sg.steps },
         });
+
+        // Paint crisp pixel crescent moon & sparse deterministic stars BEFORE clouds so clouds naturally occlude them
+        const cel = mood.celestial || {};
+        const cxMidSky = Math.round(L.w * 0.5);
+        const moonX = typeof cel.moonDx === 'number'
+          ? cxMidSky + cel.moonDx
+          : Math.round(L.w * (cel.moonXFrac ?? 0.615));
+        const moonY = Math.max(48, horizonY - (cel.moonYOff ?? 186));
+        /** @type {Array<{ x: number, y: number, bright: boolean }>} */
+        const placedStars = [];
+        if (cel.stars && (cel.starCount > 0 || cel.starLowCount > 0)) {
+          const sRng = makeRng(seed + 801);
+          const brightCol = R.windowLit ? R.windowLit[2] : R.cloud[6];
+          const midCol = R.cloud[6];
+          const dimCol = R.cloud[5];
+
+          const paintStar = (/** @type {number} */ sx, /** @type {number} */ sy, /** @type {boolean} */ allowPlus) => {
+            if (cel.moon && Math.hypot(sx - moonX, sy - moonY) < 28) return;
+            const bright = allowPlus && sRng() < 0.22;
+            const med = !bright && sRng() < 0.45;
+            L.brush({ z: 1.0, occ: 0, emis: bright ? 64 : 0, nx: 0, ny: 0 });
+            if (bright && isNight) {
+              L.rect(sx, sy, 2, 2, brightCol);
+              L.rect(sx - 1, sy, 1, 1, midCol);
+              L.rect(sx + 2, sy, 1, 1, midCol);
+              L.rect(sx, sy - 1, 1, 1, midCol);
+              L.rect(sx, sy + 2, 1, 1, midCol);
+            } else if (med) {
+              L.rect(sx, sy, 2, 2, midCol);
+            } else {
+              L.rect(sx, sy, 1, 1, dimCol);
+            }
+            placedStars.push({ x: sx, y: sy, bright: bright || med });
+          };
+
+          // Upper zenith star field (visible on 1440p & tall portrait displays)
+          const zenithMaxY = Math.max(40, horizonY - 245);
+          for (let i = 0; i < (cel.starCount || 0); i++) {
+            const sx = 12 + Math.floor(sRng() * (L.w - 24));
+            const sy = 10 + Math.floor(sRng() * Math.max(12, zenithMaxY - 12));
+            paintStar(sx, sy, true);
+          }
+
+          // Canonical desktop sky band stars (visible on 720p/1080p/1440p desktop right above the skyline!)
+          const bandTopY = Math.max(24, horizonY - 248);
+          const bandBotY = Math.max(bandTopY + 30, horizonY - (isNight ? 96 : 168));
+          for (let i = 0; i < (cel.starLowCount || 0); i++) {
+            const sx = 16 + Math.floor(sRng() * (L.w - 32));
+            const sy = bandTopY + Math.floor(Math.pow(sRng(), 1.1) * (bandBotY - bandTopY));
+            paintStar(sx, sy, isNight);
+          }
+          L.brush({ z: 1.0, occ: 0, emis: 0, nx: 0, ny: 0 });
+        }
+
+        if (cel.moon) {
+          paintPixelMoon(L, moonX, moonY, 11, R);
+        }
+
+        const cloudMask = cel.stars ? new Uint8Array(L.w * L.h) : undefined;
+        const cloudOpts = { darkMode: isNight, trackMask: cloudMask };
 
         // Sculpted straight-line cumulus towers spanning the full 1280px panoramic width (supports up to 3440x1440 ultrawide!)
         const cxMid = Math.round(L.w * 0.5);
@@ -839,9 +1064,9 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
             { x: cxMid + 572, y: horizonY - 92, rx: 44, ry: 28 },
           ],
         ];
-        cloudTowers.forEach((tower, ti) => paintCumulusCluster(L, tower, R.cloud, seed + 200 + ti * 31));
+        cloudTowers.forEach((tower, ti) => paintCumulusCluster(L, tower, R.cloud, seed + 200 + ti * 31, cloudOpts));
 
-        // High-altitude sculpted straight-line cloud shelves (varied scale, leaving big serene expanses of blue sky!)
+        // High-altitude sculpted straight-line cloud shelves (varied scale, leaving big serene expanses of sky!)
         const highShelves = [
           // Wide tiered cloud bank upper-right (balances the left-aligned desktop terminal!)
           [
@@ -870,7 +1095,7 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
             { x: cxMid + 42,  y: horizonY - 362, rx: 20, ry: 10 },
           ],
         ];
-        highShelves.forEach((shelf, si) => paintCumulusCluster(L, shelf, R.cloud, seed + 410 + si * 23));
+        highShelves.forEach((shelf, si) => paintCumulusCluster(L, shelf, R.cloud, seed + 410 + si * 23, cloudOpts));
 
         // Just a few small asymmetric pufflets tucked organically near the main cumulus towers (no polka-dots!)
         const pufflets = [
@@ -885,9 +1110,9 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           paintCumulusCluster(L, [
             { x: px, y: py, rx, ry },
             { x: px + Math.round(rx * 0.65), y: py - 2, rx: Math.round(rx * 0.55), ry: Math.round(ry * 0.65) },
-          ], R.cloud, seed + 500 + pi * 17);
+          ], R.cloud, seed + 500 + pi * 17, cloudOpts);
         });
-        // Tiny crisp 4-6 px sunlit cloud flecks floating above cumulus crests
+        // Tiny crisp 4-6 px cloud flecks floating above cumulus crests
         const flecks = [
           [cxMid - 460, horizonY - 148], [cxMid - 196, horizonY - 122], [cxMid - 62, horizonY - 110],
           [cxMid + 26, horizonY - 134],  [cxMid + 154, horizonY - 138], [cxMid + 268, horizonY - 166],
@@ -896,9 +1121,21 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         L.brush({ z: 1.0, occ: 0, emis: 0, nx: 0, ny: 0 });
         for (const [fx, fy] of flecks) {
           if (fy < 6) continue;
-          L.rect(fx, fy, 6, 2, R.cloud[6]);
-          L.rect(fx + 2, fy - 2, 4, 2, R.cloud[6]);
-          L.rect(fx, fy + 2, 4, 2, R.cloud[2]);
+          const topCol = isNight ? R.cloud[4] : R.cloud[6];
+          const botCol = isNight ? R.cloud[1] : R.cloud[2];
+          L.rect(fx, fy, 6, 2, topCol);
+          L.rect(fx + 2, fy - 2, 4, 2, topCol);
+          L.rect(fx, fy + 2, 4, 2, botCol);
+        }
+
+        // Export non-occluded stars for subtle live runtime twinkle
+        if (cloudMask && placedStars.length) {
+          placedStars.forEach((st, idx) => {
+            const ci = st.y * L.w + st.x;
+            if (ci >= 0 && ci < cloudMask.length && cloudMask[ci] === 0) {
+              starTwinkles.push({ x: st.x, y: st.y, phase: (idx * 0.29) % 1, bright: st.bright });
+            }
+          });
         }
       },
     },
@@ -957,6 +1194,8 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
             roofStyle: g.roof,
             antenna: g.ant,
             windowScale: 'tiny',
+            litShare: litShare * 0.72,
+            windowEmis: Math.round(winEmis * 0.85),
             R,
           });
           if (g.ant) {
@@ -983,6 +1222,8 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
             seed: seed + 240 + idx * 7,
             roofStyle: idx % 4 === 0 ? 'penthouse' : 'flat',
             windowScale: 'tiny',
+            litShare: litShare * 0.55,
+            windowEmis: Math.round(winEmis * 0.82),
             R,
           });
           cx += tw - 1 + Math.floor(rng() * 3);
@@ -990,14 +1231,14 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         }
 
         const [spireX, spireBaseY] = atLayer('bg4', 82, 42);
-        const [tipX, tipY] = paintTokyoSpire(L, spireX, spireBaseY + 24, 134, z - 0.006, R);
+        const [tipX, tipY] = paintTokyoSpire(L, spireX, spireBaseY + 24, 134, z - 0.006, R, mood.activity.towerGlowEmis ?? 0);
         beacons.push({ x: tipX, y: tipY - 1, layer: 'bg4', phase: 0, freq: 6 });
 
         L.brush({ z: z + 0.015, occ: 0, nx: 0, ny: 0.2 });
         L.rect(0, baseY + 18, L.w, L.h - (baseY + 18), R.glass[2]);
 
         castKeyShade(L, { dir: ENV.sun.dir, maxDist: 22, soft: 4 });
-        bakeRim(L, { dir: ENV.sun.dir, color: 0xfffce4, plane: true, width: 1, flank: 2, amount: 0.32, minThick: 6 });
+        bakeRim(L, { dir: ENV.sun.dir, color: rimCol, plane: true, width: 1, flank: 2, amount: 0.32 * rimScale, minThick: 6 });
       },
     },
 
@@ -1059,6 +1300,8 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
             seed: seed + 340 + idx * 13,
             roofStyle: idx % 3 === 0 ? 'penthouse' : 'flat',
             windowScale: 'small',
+            litShare: litShare * 0.85,
+            windowEmis: Math.round(winEmis * 0.92),
             R,
           });
           cx += tw - 1 + Math.floor(rng() * 4);
@@ -1086,6 +1329,8 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
             antenna: t.ant,
             billboard: t.billboard ?? null,
             windowScale: 'small',
+            litShare,
+            windowEmis: winEmis,
             R,
           });
           if (t.gloss && t.gloss >= 0.5) {
@@ -1110,7 +1355,7 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         L.rect(0, baseY + 20, L.w, L.h - (baseY + 20), R.steel[1]);
 
         castKeyShade(L, { dir: ENV.sun.dir, maxDist: 28, soft: 4 });
-        bakeRim(L, { dir: ENV.sun.dir, color: 0xfffce4, plane: true, width: 1, flank: 3, amount: 0.40, minThick: 7 });
+        bakeRim(L, { dir: ENV.sun.dir, color: rimCol, plane: true, width: 1, flank: 3, amount: 0.40 * rimScale, minThick: 7 });
       },
     },
 
@@ -1154,6 +1399,8 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
             billboard: bbPick,
             banner: bannerPick,
             windowScale: 'small',
+            litShare: litShare * 0.95,
+            windowEmis: winEmis,
             R,
           });
           cx += tw - 2 + Math.floor(rng() * 5);
@@ -1173,7 +1420,7 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         L.rect(0, baseY + 20, L.w, L.h - (baseY + 20), R.steel[1]);
 
         castKeyShade(L, { dir: ENV.sun.dir, maxDist: 32, soft: 5 });
-        bakeRim(L, { dir: ENV.sun.dir, color: 0xfff8dc, plane: true, width: 2, flank: 5, amount: 0.58, minThick: 7 });
+        bakeRim(L, { dir: ENV.sun.dir, color: rimCol, plane: true, width: 2, flank: 5, amount: 0.58 * rimScale, minThick: 7 });
       },
     },
 
@@ -1293,6 +1540,8 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
               banner: bannerCycle[idx % bannerCycle.length],
               billboard: bbCycle[idx % bbCycle.length],
               windowScale: 'med',
+              litShare: litShare * 0.92,
+              windowEmis: winEmis,
               R,
             });
             if (idx % 4 === 1) {
@@ -1304,7 +1553,7 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         }
 
         castKeyShade(L, { dir: ENV.sun.dir, maxDist: 36, soft: 5 });
-        bakeRim(L, { dir: ENV.sun.dir, color: 0xfff8dc, plane: true, width: 2, flank: 6, amount: 0.6, minThick: 8 });
+        bakeRim(L, { dir: ENV.sun.dir, color: rimCol, plane: true, width: 2, flank: 6, amount: 0.6 * rimScale, minThick: 8 });
       },
     },
 
@@ -1554,11 +1803,18 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
 
       b.style(ST_TRAIN_BODY);
       const winY = topY + 4;
+      const trainLitCol = R.windowLit ? R.windowLit[0] : tr[3];
       for (const dx of [9, 21, 33]) {
         b.rect(cx + dx, topY + 3, 1, carH - 6, tr[1]);
         b.rect(cx + dx + 4, topY + 3, 1, carH - 6, tr[1]);
         b.rect(cx + dx + 1, winY, 3, 4, wd[0]);
-        b.rect(cx + dx + 1, winY, 3, 1, wd[2]);
+        if (mood.activity.trainInteriorEmis > 0) {
+          b.style(ST_TRAIN_LIT);
+          b.rect(cx + dx + 1, winY + 1, 3, 2, trainLitCol);
+          b.style(ST_TRAIN_BODY);
+        } else {
+          b.rect(cx + dx + 1, winY, 3, 1, wd[2]);
+        }
       }
       for (const [wx, ww] of [[3, 5], [15, 5], [27, 5], [39, 4]]) {
         if ((isFront && wx > 37) || (isRear && wx < 4)) continue;
@@ -1566,7 +1822,7 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
         b.rect(cx + wx, winY, ww, 1, wd[3]);
         if (mood.activity.trainInteriorEmis > 0) {
           b.style(ST_TRAIN_LIT);
-          b.rect(cx + wx + 1, winY + 1, Math.max(2, ww - 2), 2, tr[3]);
+          b.rect(cx + wx + 1, winY + 1, Math.max(2, ww - 2), 2, trainLitCol);
           b.style(ST_TRAIN_BODY);
         } else {
           b.rect(cx + wx + 1, winY + 1, Math.max(2, ww - 2), 1, wd[2]);
@@ -1822,7 +2078,15 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           moodLabel: mood.label,
           loopT: LOOP_T,
           world: [WORLD_W, WORLD_H],
-          skyZenith: '#12629e',
+          skyZenith: mood.skyZenith || '#12629e',
+          skyDeepRgb: mood.skyDeepRgb || [8, 55, 114],
+          celestial: mood.celestial || { stars: false, moon: false, birds: true, cloudPuffs: true },
+          activity: {
+            trainHeadlightGlow: mood.activity.trainHeadlightGlow ?? 0,
+            distantTrainLit: Boolean(mood.activity.distantTrainLit),
+            nightTwinkle: Boolean(mood.activity.nightTwinkle),
+            steamAlpha: mood.activity.steamAlpha ?? 0.50,
+          },
           ui: mood.ui,
           parallax: layerParallax,
           railY: RAIL_Y,
@@ -1833,12 +2097,14 @@ export function createCityScene({ W, H, moodId = 'day', seed = 7, interactive = 
           glintsBg3,
           steamVentsBg1,
           treeBoxes,
+          starTwinkles,
           colors: {
             signal: R.signal,
             cloud: R.cloud,
             steel: R.steel,
             train: R.train,
             stripe: R.stripe,
+            windowLit: R.windowLit || [0xffda78, 0xff9e44, 0xfff0c4, 0x84dcff],
           },
         };
       },

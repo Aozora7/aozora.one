@@ -7,9 +7,30 @@
     560
   ],
   "skyZenith": "#12629e",
+  "skyDeepRgb": [
+    8,
+    55,
+    114
+  ],
+  "celestial": {
+    "stars": false,
+    "starCount": 0,
+    "starMaxYFrac": 0,
+    "moon": false,
+    "birds": true,
+    "cloudPuffs": true
+  },
+  "activity": {
+    "trainHeadlightGlow": 0,
+    "distantTrainLit": false,
+    "nightTwinkle": false,
+    "steamAlpha": 0.5
+  },
   "ui": {
     "bg": "rgba(11, 20, 35, 0.94)",
     "bgSolid": "#0b1423",
+    "chrome": "#13233b",
+    "barBg": "rgba(11, 20, 35, 0.90)",
     "panelInner": "#152842",
     "borderOuter": "#091120",
     "borderHi": "#7ad8e8",
@@ -22,7 +43,10 @@
     "btnBg": "#162b46",
     "btnHover": "#224468",
     "btnPress": "#0e1d32",
-    "shadow": "rgba(6, 13, 25, 0.58)"
+    "rowHover": "rgba(78, 168, 240, 0.18)",
+    "shadow": "rgba(6, 13, 25, 0.58)",
+    "loginBg": "#0b1628",
+    "loginGlow": "rgba(36, 118, 178, 0.28)"
   },
   "parallax": {
     "sky": 0.05,
@@ -320,6 +344,7 @@
       "h": 33
     }
   ],
+  "starTwinkles": [],
   "colors": {
     "signal": [
       15418428,
@@ -359,9 +384,15 @@
       1998036,
       4501746,
       9232639
+    ],
+    "windowLit": [
+      16774868,
+      16770204,
+      14480639,
+      16776936
     ]
   },
-  "exportedAt": "2026-12-22T20:09:55.422Z",
+  "exportedAt": "2026-12-30T02:49:09.048Z",
   "layers": {
     "sky": {
       "file": "sky.png",
@@ -370,7 +401,7 @@
       "w": 1280,
       "h": 560,
       "parallax": 0.05,
-      "bytes": 11149
+      "bytes": 11378
     },
     "bg4": {
       "file": "bg4.png",
@@ -379,7 +410,7 @@
       "w": 1280,
       "h": 211,
       "parallax": 0.25,
-      "bytes": 20153
+      "bytes": 20225
     },
     "bg3": {
       "file": "bg3.png",
@@ -388,7 +419,7 @@
       "w": 1280,
       "h": 194,
       "parallax": 0.375,
-      "bytes": 36056
+      "bytes": 36270
     },
     "bg2": {
       "file": "bg2.png",
@@ -397,7 +428,7 @@
       "w": 1280,
       "h": 123,
       "parallax": 0.5,
-      "bytes": 30498
+      "bytes": 30761
     },
     "trees": {
       "file": "trees.png",
@@ -415,7 +446,7 @@
       "w": 1280,
       "h": 77,
       "parallax": 0.75,
-      "bytes": 14217
+      "bytes": 14340
     },
     "viaduct_back": {
       "file": "viaduct_back.png",
@@ -442,7 +473,7 @@
       "w": 238,
       "h": 25,
       "parallax": 1,
-      "bytes": 1004
+      "bytes": 1005
     },
     "fore": {
       "file": "fore.png",

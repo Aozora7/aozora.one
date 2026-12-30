@@ -8,7 +8,8 @@
  * `assets/moods/<mood>/manifest.json` for the instant-loading 2D Canvas runtime.
  *
  * Usage:
- *   node scripts/export-layers.mjs [--mood day] [--w 860] [--h 440] [--seed 7]
+ *   node scripts/export-layers.mjs [--mood day] [--w 1280] [--h 560] [--seed 7]
+ *   node scripts/export-layers.mjs --all [--w 1280] [--h 560] [--seed 7]
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -16,6 +17,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { MOOD_IDS } from '../src/time.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -317,18 +319,10 @@ async function openCdp(chromePath, url) {
   };
 }
 
-async function main() {
-  const cli = parseCli(process.argv.slice(2));
-  const mood = cli.mood || 'day';
-  const W = Number(cli.w || 1280);
-  const H = Number(cli.h || 560);
-  const seed = Number(cli.seed || 7);
-
+async function exportMood(chromePath, port, mood, W, H, seed) {
   const outDir = path.join(ROOT, 'assets', 'moods', mood);
   fs.mkdirSync(outDir, { recursive: true });
 
-  const chromePath = findChrome();
-  const { srv, port } = await startServer();
   const url = `http://127.0.0.1:${port}/scripts/export.html?mood=${encodeURIComponent(mood)}&w=${W}&h=${H}&seed=${seed}`;
   console.log(`export-layers: starting pixelcore WebGL2 bake (${W}x${H}, mood=${mood})...`);
 
@@ -371,6 +365,25 @@ async function main() {
     console.log(`export-layers: OK -> assets/moods/${mood}/ (${layerIds.length} PNGs, ${(totalBytes / 1024).toFixed(1)} KB total) in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   } finally {
     await cdp.close();
+  }
+}
+
+async function main() {
+  const cli = parseCli(process.argv.slice(2));
+  const W = Number(cli.w || 1280);
+  const H = Number(cli.h || 560);
+  const seed = Number(cli.seed || 7);
+  const moods = cli.all
+    ? [...MOOD_IDS]
+    : (cli.mood || 'day').split(',').map((s) => s.trim()).filter(Boolean);
+
+  const chromePath = findChrome();
+  const { srv, port } = await startServer();
+  try {
+    for (const mood of moods) {
+      await exportMood(chromePath, port, mood, W, H, seed);
+    }
+  } finally {
     srv.close();
   }
 }
