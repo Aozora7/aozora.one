@@ -51,6 +51,9 @@
   --mood-day: #ffe066;
   --mood-dusk: #ff7a5c;
   --mood-night: #a8d4ff;
+
+  /* Synchronized UI color transition matching the 800ms canvas mood crossfade */
+  --mood-ease: 750ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 *,
@@ -68,6 +71,7 @@ body {
   background: var(--ui-sky-bg);
   color: var(--ui-text);
   font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+  transition: background-color var(--mood-ease), color var(--mood-ease);
 }
 
 /* Full-bleed integer-scaled pixel canvas container */
@@ -78,6 +82,7 @@ body {
   place-items: center;
   overflow: hidden;
   background: var(--ui-sky-bg);
+  transition: background-color var(--mood-ease);
   z-index: 0;
 }
 
@@ -323,6 +328,7 @@ body.no-hud #login-screen {
   background: var(--ui-bar-bg);
   border-bottom: var(--u) solid var(--ui-border-outer);
   box-shadow: inset 0 calc(var(--u) * -1) 0 0 var(--ui-border-lo);
+  transition: background-color var(--mood-ease), border-color var(--mood-ease), box-shadow var(--mood-ease);
 }
 
 .desk-task {
@@ -341,6 +347,7 @@ body.no-hud #login-screen {
     inset 0 -2px 0 0 rgba(0, 0, 0, 0.35);
   cursor: pointer;
   outline: none;
+  transition: background-color var(--mood-ease), border-color var(--mood-ease), color var(--mood-ease);
 }
 
 .desk-task:hover,
@@ -402,6 +409,7 @@ body.no-hud #login-screen {
   box-shadow:
     inset 0 2px 0 0 rgba(0, 0, 0, 0.42),
     inset 0 -1px 0 0 rgba(255, 255, 255, 0.10);
+  transition: background-color var(--mood-ease), border-color var(--mood-ease);
 }
 
 .desk-tray-btn {
@@ -438,6 +446,7 @@ body.no-hud #login-screen {
   place-items: center;
   width: 14px;
   height: 14px;
+  transition: color var(--mood-ease);
 }
 
 .tray-icon {
@@ -521,6 +530,7 @@ body.no-hud #login-screen {
     0 calc(100% - var(--u)),
     0 var(--u)
   );
+  transition: background-color var(--mood-ease), border-color var(--mood-ease), box-shadow var(--mood-ease);
 }
 
 .tray-popover[hidden] {
@@ -684,7 +694,12 @@ body.no-hud #login-screen {
     0 calc(100% - var(--u)),
     0 var(--u)
   );
-  transition: opacity 90ms steps(3), transform 90ms steps(3);
+  transition:
+    opacity 90ms steps(3),
+    transform 90ms steps(3),
+    background-color var(--mood-ease),
+    border-color var(--mood-ease),
+    box-shadow var(--mood-ease);
 }
 
 .term-win.is-minimized {
@@ -705,6 +720,7 @@ body.no-hud #login-screen {
   background: var(--term-chrome);
   border-bottom: var(--u) solid var(--ui-border-outer);
   box-shadow: inset 0 calc(var(--u) * -1) 0 0 var(--ui-border-lo);
+  transition: background-color var(--mood-ease), border-color var(--mood-ease), box-shadow var(--mood-ease);
 }
 
 .term-chrome-glyph {

@@ -10,6 +10,13 @@
  */
 
 const TAU = Math.PI * 2;
+const DEFAULT_TRANSITION_MS = 800;
+
+/** Smooth ease-in-out cubic curve for atmospheric time-of-day crossfades. @param {number} u */
+function easeInOutCubic(u) {
+  const c = Math.max(0, Math.min(1, u));
+  return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+}
 
 /** @typedef {Awaited<ReturnType<typeof loadMoodPackInternal>>} MoodPack */
 
@@ -242,6 +249,60 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
   let readyFired = false;
   let moodSeq = 0;
 
+  /**
+   * Active smooth time-of-day transition state.
+   * When `fromPack` is set, both outgoing and incoming moods animate live at 60 fps during the crossfade.
+   * If interrupted mid-transition, `fromSnapshot` freezes the exact current blended frame to avoid pops.
+   * @type {{ fromPack: MoodPack | null, fromSnapshot: HTMLCanvasElement | null, startMs: number, durationMs: number, lastProgress: number } | null}
+   */
+  let transition = null;
+
+  /** Reusable offscreen internal-resolution buffers allocated lazily on first mood switch. */
+  let bufA = /** @type {HTMLCanvasElement | null} */ (null);
+  let ctxA = /** @type {CanvasRenderingContext2D | null} */ (null);
+  let bufB = /** @type {HTMLCanvasElement | null} */ (null);
+  let ctxB = /** @type {CanvasRenderingContext2D | null} */ (null);
+  let snapBuf = /** @type {HTMLCanvasElement | null} */ (null);
+  let snapCtx = /** @type {CanvasRenderingContext2D | null} */ (null);
+
+  /** Ensure an offscreen buffer matches current integer canvas dimensions [W, H]. */
+  function ensureOffscreen(kind) {
+    if (kind === 'A') {
+      if (!bufA) {
+        bufA = document.createElement('canvas');
+        ctxA = bufA.getContext('2d', { alpha: false });
+      }
+      if (bufA.width !== layout.W || bufA.height !== layout.H) {
+        bufA.width = layout.W;
+        bufA.height = layout.H;
+      }
+      if (ctxA) ctxA.imageSmoothingEnabled = false;
+      return { buf: bufA, ctx: ctxA };
+    }
+    if (kind === 'B') {
+      if (!bufB) {
+        bufB = document.createElement('canvas');
+        ctxB = bufB.getContext('2d', { alpha: false });
+      }
+      if (bufB.width !== layout.W || bufB.height !== layout.H) {
+        bufB.width = layout.W;
+        bufB.height = layout.H;
+      }
+      if (ctxB) ctxB.imageSmoothingEnabled = false;
+      return { buf: bufB, ctx: ctxB };
+    }
+    if (!snapBuf) {
+      snapBuf = document.createElement('canvas');
+      snapCtx = snapBuf.getContext('2d', { alpha: false });
+    }
+    if (snapBuf.width !== layout.W || snapBuf.height !== layout.H) {
+      snapBuf.width = layout.W;
+      snapBuf.height = layout.H;
+    }
+    if (snapCtx) snapCtx.imageSmoothingEnabled = false;
+    return { buf: snapBuf, ctx: snapCtx };
+  }
+
   // Precompute deterministic rooftop vent steam phases
   const STEAM_COUNT = 20;
   const STEAM_LIFE = 4;
@@ -253,6 +314,8 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
     if (canvas.width !== layout.W || canvas.height !== layout.H) {
       canvas.width = layout.W;
       canvas.height = layout.H;
+      // Drop any frozen snapshot from an old viewport size so resize stays crisp
+      if (transition?.fromSnapshot) transition = null;
     }
     canvas.style.width = `${layout.W * layout.scale}px`;
     canvas.style.height = `${layout.H * layout.scale}px`;
@@ -261,14 +324,14 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
   }
 
   /** Draw a 1 px pixel-art Bresenham line in integer coords (no anti-aliasing). */
-  function drawPixelLine(x0, y0, x1, y1, color) {
-    ctx.fillStyle = color;
+  function drawPixelLine(targetCtx, x0, y0, x1, y1, color) {
+    targetCtx.fillStyle = color;
     let dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
     let dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
     let err = dx + dy;
     let x = x0, y = y0;
     while (true) {
-      ctx.fillRect(x, y, 1, 1);
+      targetCtx.fillRect(x, y, 1, 1);
       if (x === x1 && y === y1) break;
       const e2 = err * 2;
       if (e2 >= dy) { err += dy; x += sx; }
@@ -277,11 +340,13 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
   }
 
   /**
-   * Draw one frame at elapsed loop time `t` seconds.
+   * Render one complete mood pack onto `targetCtx` at elapsed loop time `t` seconds.
+   * @param {CanvasRenderingContext2D} targetCtx
+   * @param {MoodPack} packToRender
    * @param {number} t
    */
-  function drawFrame(t) {
-    const { manifest: M, layers: L } = currentPack;
+  function renderPack(targetCtx, packToRender, t) {
+    const { manifest: M, layers: L } = packToRender;
     const T = M.loopT || 16;
     const [WORLD_W, WORLD_H] = M.world;
     const W = layout.W;
@@ -299,13 +364,14 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
     const drawLayer = (id) => {
       const layer = L[id];
       if (!layer) return [0, 0];
-      ctx.drawImage(layer.img, baseOx + layer.trimX, baseOy + layer.trimY);
+      targetCtx.drawImage(layer.img, baseOx + layer.trimX, baseOy + layer.trimY);
       return [baseOx, baseOy];
     };
 
     // 0. Seamless banded high-altitude sky above WORLD_H (for tall desktop portrait displays like 1440x2560!)
-    ctx.imageSmoothingEnabled = false;
-    const topRgb = currentPack.skyTopRgb || [18, 98, 158];
+    targetCtx.imageSmoothingEnabled = false;
+    targetCtx.globalAlpha = 1;
+    const topRgb = packToRender.skyTopRgb || [18, 98, 158];
     if (baseOy > 0) {
       const deepRgb = M.skyDeepRgb || [
         Math.max(4, Math.round(topRgb[0] * 0.48)),
@@ -318,13 +384,13 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
         const f = 1 - b / (bands - 1);
         const y0 = b * bandH;
         const h0 = Math.min(bandH + 2, baseOy - y0 + 2);
-        ctx.fillStyle = mixRgbHex(topRgb, deepRgb, f * f);
-        ctx.fillRect(0, y0, W, h0);
+        targetCtx.fillStyle = mixRgbHex(topRgb, deepRgb, f * f);
+        targetCtx.fillRect(0, y0, W, h0);
         if (b > 0) {
-          ctx.fillStyle = mixRgbHex(topRgb, deepRgb, Math.pow(1 - (b - 0.5) / (bands - 1), 2));
+          targetCtx.fillStyle = mixRgbHex(topRgb, deepRgb, Math.pow(1 - (b - 0.5) / (bands - 1), 2));
           for (let sx = 0; sx < W; sx += 8) {
             const dy = Math.round(Math.sin(sx * 0.025 + b * 1.7) * 2);
-            ctx.fillRect(sx, y0 + dy, 8, 2);
+            targetCtx.fillRect(sx, y0 + dy, 8, 2);
           }
         }
       }
@@ -336,11 +402,11 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
           const sx = Math.floor(hash2(i, 19, 91) * (W - 12)) + 6;
           const sy = Math.floor(hash2(i, 37, 91) * Math.max(8, baseOy - 10)) + 4;
           const tw = pulse(t, T, 2, hash2(i, 53, 91), 0.30) > 0.1;
-          ctx.fillStyle = hex(tw ? litPalette[2] : C.cloud[5]);
-          ctx.globalAlpha = isNight ? (tw ? 0.92 : 0.65) : 0.45;
-          ctx.fillRect(sx, sy, tw && isNight && i % 5 === 0 ? 2 : 1, 1);
+          targetCtx.fillStyle = hex(tw ? litPalette[2] : C.cloud[5]);
+          targetCtx.globalAlpha = isNight ? (tw ? 0.92 : 0.65) : 0.45;
+          targetCtx.fillRect(sx, sy, tw && isNight && i % 5 === 0 ? 2 : 1, 1);
         }
-        ctx.globalAlpha = 1;
+        targetCtx.globalAlpha = 1;
       }
 
       // Crisp opaque straight-line high-altitude cloud shelves matching sky.png's mood cloud palette
@@ -357,19 +423,19 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
       for (const hc of highClouds) {
         const cx0 = hc.x - (hc.w >> 1);
         const topW = Math.round(hc.w * 0.48) & ~1;
-        ctx.fillStyle = hcTop;
-        ctx.fillRect(cx0 + Math.round(hc.w * 0.34), hc.y - 4, topW, 4);
-        ctx.fillRect(cx0 + 6, hc.y, hc.w - 10, 4);
-        ctx.fillStyle = hcMid;
-        ctx.fillRect(cx0 + 2, hc.y + 4, hc.w - 4, 2);
-        ctx.fillStyle = hcSh1;
-        ctx.fillRect(cx0, hc.y + 6, hc.w - 2, 2);
-        ctx.fillStyle = hcSh2;
-        ctx.fillRect(cx0 + 4, hc.y + 8, hc.w - 10, 2);
+        targetCtx.fillStyle = hcTop;
+        targetCtx.fillRect(cx0 + Math.round(hc.w * 0.34), hc.y - 4, topW, 4);
+        targetCtx.fillRect(cx0 + 6, hc.y, hc.w - 10, 4);
+        targetCtx.fillStyle = hcMid;
+        targetCtx.fillRect(cx0 + 2, hc.y + 4, hc.w - 4, 2);
+        targetCtx.fillStyle = hcSh1;
+        targetCtx.fillRect(cx0, hc.y + 6, hc.w - 2, 2);
+        targetCtx.fillStyle = hcSh2;
+        targetCtx.fillRect(cx0 + 4, hc.y + 8, hc.w - 10, 2);
       }
     } else {
-      ctx.fillStyle = mixRgbHex(topRgb, topRgb, 0);
-      ctx.fillRect(0, 0, W, H);
+      targetCtx.fillStyle = mixRgbHex(topRgb, topRgb, 0);
+      targetCtx.fillRect(0, 0, W, H);
     }
 
     // 1. SKY + subtle twinkling stars (night/twilight) + gliding bird flock (day/dawn/dusk) + slow pufflets
@@ -380,12 +446,12 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
         if (pulse(t, T, 2, st.phase, 0.28) > 0.1) {
           const sx = skyOx + st.x;
           const sy = skyOy + st.y;
-          ctx.fillStyle = hex(st.bright ? litPalette[2] : C.cloud[6]);
-          ctx.globalAlpha = isNight ? 0.90 : 0.55;
-          ctx.fillRect(sx, sy, st.bright && isNight ? 2 : 1, st.bright && isNight ? 2 : 1);
+          targetCtx.fillStyle = hex(st.bright ? litPalette[2] : C.cloud[6]);
+          targetCtx.globalAlpha = isNight ? 0.90 : 0.55;
+          targetCtx.fillRect(sx, sy, st.bright && isNight ? 2 : 1, st.bright && isNight ? 2 : 1);
         }
       }
-      ctx.globalAlpha = 1;
+      targetCtx.globalAlpha = 1;
     }
 
     if (cel.birds !== false) {
@@ -399,13 +465,13 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
         const [bx, by] = birdOffsets[i];
         const bob = ((i + (wingUp ? 1 : 0)) % 2 === 0) ? 0 : 1;
         const wx = flockX + bx, wy = flockY + by + bob;
-        ctx.globalAlpha = 0.80;
-        ctx.fillStyle = hex(C.steel[2]);
-        ctx.fillRect(wx, wy, 2, 2);
-        ctx.globalAlpha = 0.72;
-        ctx.fillStyle = hex(C.steel[3]);
-        ctx.fillRect(wx - 2, wy - (wingUp ? 1 : 0), 2, 1);
-        ctx.fillRect(wx + 2, wy - (wingUp ? 1 : 0), 2, 1);
+        targetCtx.globalAlpha = 0.80;
+        targetCtx.fillStyle = hex(C.steel[2]);
+        targetCtx.fillRect(wx, wy, 2, 2);
+        targetCtx.globalAlpha = 0.72;
+        targetCtx.fillStyle = hex(C.steel[3]);
+        targetCtx.fillRect(wx - 2, wy - (wingUp ? 1 : 0), 2, 1);
+        targetCtx.fillRect(wx + 2, wy - (wingUp ? 1 : 0), 2, 1);
       }
     }
 
@@ -416,17 +482,17 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
         const wx = Math.round(-70 + cu * (W + 150));
         const wy = Math.round(puffBaseY + i * (baseOy > 30 ? 44 : 16));
         const cw = 18 + (i % 2) * 8;
-        ctx.globalAlpha = isNight ? 0.42 : 0.72;
-        ctx.fillStyle = hex(isNight ? C.cloud[4] : C.cloud[6]);
-        ctx.fillRect(wx + 4, wy - 2, cw - 8, 2);
-        ctx.fillRect(wx + 2, wy, cw - 2, 2);
-        ctx.fillStyle = hex(isNight ? C.cloud[1] : C.cloud[2]);
-        ctx.fillRect(wx, wy + 2, cw, 2);
-        ctx.fillStyle = hex(isNight ? C.cloud[0] : C.cloud[1]);
-        ctx.fillRect(wx + 2, wy + 4, cw - 4, 2);
+        targetCtx.globalAlpha = isNight ? 0.42 : 0.72;
+        targetCtx.fillStyle = hex(isNight ? C.cloud[4] : C.cloud[6]);
+        targetCtx.fillRect(wx + 4, wy - 2, cw - 8, 2);
+        targetCtx.fillRect(wx + 2, wy, cw - 2, 2);
+        targetCtx.fillStyle = hex(isNight ? C.cloud[1] : C.cloud[2]);
+        targetCtx.fillRect(wx, wy + 2, cw, 2);
+        targetCtx.fillStyle = hex(isNight ? C.cloud[0] : C.cloud[1]);
+        targetCtx.fillRect(wx + 2, wy + 4, cw - 4, 2);
       }
     }
-    ctx.globalAlpha = 1;
+    targetCtx.globalAlpha = 1;
 
     // 2. BG4 (farthest misty skyline + Tokyo Tower) + blinking aviation beacons
     const [bg4Ox, bg4Oy] = drawLayer('bg4');
@@ -434,14 +500,14 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
       if (bc.layer !== 'bg4') continue;
       if (pulse(t, T, bc.freq, bc.phase, 0.38) > 0.1) {
         const wx = bg4Ox + bc.x, wy = bg4Oy + bc.y;
-        ctx.fillStyle = hex(C.signal[0]);
-        ctx.globalAlpha = isNight ? 0.42 : 0.28;
-        ctx.fillRect(wx - 2, wy - 1, 4, 2);
-        ctx.globalAlpha = 0.95;
-        ctx.fillRect(wx - 1, wy - 1, 2, 2);
+        targetCtx.fillStyle = hex(C.signal[0]);
+        targetCtx.globalAlpha = isNight ? 0.42 : 0.28;
+        targetCtx.fillRect(wx - 2, wy - 1, 4, 2);
+        targetCtx.globalAlpha = 0.95;
+        targetCtx.fillRect(wx - 1, wy - 1, 2, 2);
       }
     }
-    ctx.globalAlpha = 1;
+    targetCtx.globalAlpha = 1;
 
     // 3. BG3 (far-mid skyscrapers) + beacons + sunlit glass glints (or warm distant window twinkles at night)
     const [bg3Ox, bg3Oy] = drawLayer('bg3');
@@ -449,21 +515,21 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
       if (bc.layer !== 'bg3') continue;
       if (pulse(t, T, bc.freq, bc.phase, 0.38) > 0.1) {
         const wx = bg3Ox + bc.x, wy = bg3Oy + bc.y;
-        ctx.fillStyle = hex(C.signal[0]);
-        ctx.globalAlpha = isNight ? 0.42 : 0.28;
-        ctx.fillRect(wx - 2, wy - 1, 4, 2);
-        ctx.globalAlpha = 0.95;
-        ctx.fillRect(wx - 1, wy - 1, 2, 2);
+        targetCtx.fillStyle = hex(C.signal[0]);
+        targetCtx.globalAlpha = isNight ? 0.42 : 0.28;
+        targetCtx.fillRect(wx - 2, wy - 1, 4, 2);
+        targetCtx.globalAlpha = 0.95;
+        targetCtx.fillRect(wx - 1, wy - 1, 2, 2);
       }
     }
-    ctx.fillStyle = hex(act.nightTwinkle ? litPalette[0] : C.cloud[6]);
-    ctx.globalAlpha = act.nightTwinkle ? 0.80 : 0.72;
+    targetCtx.fillStyle = hex(act.nightTwinkle ? litPalette[0] : C.cloud[6]);
+    targetCtx.globalAlpha = act.nightTwinkle ? 0.80 : 0.72;
     for (const g of M.glintsBg3 || []) {
       if (pulse(t, T, 2, g.phase, 0.22) > 0.1) {
-        ctx.fillRect(bg3Ox + g.x, bg3Oy + g.y, 2, 2);
+        targetCtx.fillRect(bg3Ox + g.x, bg3Oy + g.y, 2, 2);
       }
     }
-    ctx.globalAlpha = 1;
+    targetCtx.globalAlpha = 1;
 
     // 4. BG2 (mid-city skyline) + distant commuter shuttle gliding right-to-left
     const [bg2Ox, bg2Oy] = drawLayer('bg2');
@@ -472,31 +538,31 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
     const farX = Math.round(bg2Ox + WORLD_W + 60 - farU * farSpan);
     const farY = bg2Oy + M.farBridgeY - 3;
     if (act.distantTrainLit) {
-      ctx.globalAlpha = 0.92;
-      ctx.fillStyle = hex(C.train[1]);
-      ctx.fillRect(farX, farY, 36, 3);
-      ctx.fillStyle = hex(litPalette[0]);
+      targetCtx.globalAlpha = 0.92;
+      targetCtx.fillStyle = hex(C.train[1]);
+      targetCtx.fillRect(farX, farY, 36, 3);
+      targetCtx.fillStyle = hex(litPalette[0]);
       for (let wx = 2; wx < 34; wx += 4) {
         if (wx === 10 || wx === 22) continue;
-        ctx.fillRect(farX + wx, farY + 1, 2, 1);
+        targetCtx.fillRect(farX + wx, farY + 1, 2, 1);
       }
-      ctx.fillStyle = hex(C.signal[3]);
-      ctx.fillRect(farX, farY + 1, 2, 1);
-      ctx.fillStyle = hex(C.signal[0]);
-      ctx.fillRect(farX + 34, farY + 1, 2, 1);
+      targetCtx.fillStyle = hex(C.signal[3]);
+      targetCtx.fillRect(farX, farY + 1, 2, 1);
+      targetCtx.fillStyle = hex(C.signal[0]);
+      targetCtx.fillRect(farX + 34, farY + 1, 2, 1);
     } else {
-      ctx.globalAlpha = 0.85;
-      ctx.fillStyle = hex(C.train[4]);
-      ctx.fillRect(farX, farY, 36, 3);
-      ctx.globalAlpha = 0.78;
-      ctx.fillStyle = hex(C.stripe[2]);
-      ctx.fillRect(farX, farY + 2, 36, 1);
-      ctx.globalAlpha = 0.70;
-      ctx.fillStyle = hex(C.steel[2]);
-      ctx.fillRect(farX + 11, farY, 1, 3);
-      ctx.fillRect(farX + 23, farY, 1, 3);
+      targetCtx.globalAlpha = 0.85;
+      targetCtx.fillStyle = hex(C.train[4]);
+      targetCtx.fillRect(farX, farY, 36, 3);
+      targetCtx.globalAlpha = 0.78;
+      targetCtx.fillStyle = hex(C.stripe[2]);
+      targetCtx.fillRect(farX, farY + 2, 36, 1);
+      targetCtx.globalAlpha = 0.70;
+      targetCtx.fillStyle = hex(C.steel[2]);
+      targetCtx.fillRect(farX + 11, farY, 1, 3);
+      targetCtx.fillRect(farX + 23, farY, 1, 3);
     }
-    ctx.globalAlpha = 1;
+    targetCtx.globalAlpha = 1;
 
     // 4b. TREES (dedicated grounded park & avenue tree layer between bg2 and bg1) + clean zero-ghost canopy wind sway
     const treesLayer = L.trees;
@@ -509,7 +575,7 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
           if (cutSy < minCutSy) minCutSy = cutSy;
         }
         if (minCutSy < treesLayer.h) {
-          ctx.drawImage(
+          targetCtx.drawImage(
             treesLayer.img,
             0, minCutSy, treesLayer.w, treesLayer.h - minCutSy,
             baseOx + treesLayer.trimX, baseOy + treesLayer.trimY + minCutSy, treesLayer.w, treesLayer.h - minCutSy,
@@ -524,13 +590,13 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
           const push = Math.round(loopWind(tb.x, t, T, 1.1));
           const midH = Math.max(2, Math.round(sh * 0.5));
           const pushMid = Math.round(push * 0.5);
-          ctx.drawImage(
+          targetCtx.drawImage(
             treesLayer.img,
             sx, syTop, sw, midH,
             baseOx + treesLayer.trimX + sx + push, baseOy + treesLayer.trimY + syTop, sw, midH,
           );
           if (sh > midH) {
-            ctx.drawImage(
+            targetCtx.drawImage(
               treesLayer.img,
               sx, syTop + midH, sw, sh - midH,
               baseOx + treesLayer.trimX + sx + pushMid, baseOy + treesLayer.trimY + syTop + midH, sw, sh - midH,
@@ -547,7 +613,7 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
     const vents = M.steamVentsBg1 || [];
     if (vents.length) {
       const steamMaxAlpha = act.steamAlpha ?? 0.50;
-      ctx.fillStyle = hex(isNight ? C.cloud[4] : C.cloud[5]);
+      targetCtx.fillStyle = hex(isNight ? C.cloud[4] : C.cloud[5]);
       for (let i = 0; i < STEAM_COUNT; i++) {
         const v = i % vents.length;
         const vent = vents[v];
@@ -558,12 +624,12 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
         const riseY = Math.round(age * 14);
         const a = Math.max(0, (1 - age) * steamMaxAlpha);
         if (a > 0.06) {
-          ctx.globalAlpha = a;
+          targetCtx.globalAlpha = a;
           const sz = age > 0.45 ? 3 : 2;
-          ctx.fillRect(bg1Ox + vent.x + driftX, bg1Oy + vent.y - riseY, sz, sz);
+          targetCtx.fillRect(bg1Ox + vent.x + driftX, bg1Oy + vent.y - riseY, sz, sz);
         }
       }
-      ctx.globalAlpha = 1;
+      targetCtx.globalAlpha = 1;
     }
 
     // 6. PLAY PLANE: viaduct back -> gliding 5-car commuter train -> headlight beam -> viaduct front -> catenary wires
@@ -574,21 +640,21 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
       const span = WORLD_W + trainLayer.w + 180;
       const u = cycle(t + 4.2, T, 1);
       const trainWorldX = Math.round(-trainLayer.w - 60 + u * span);
-      ctx.drawImage(trainLayer.img, playOx + trainWorldX, playOy + trainLayer.trimY);
+      targetCtx.drawImage(trainLayer.img, playOx + trainWorldX, playOy + trainLayer.trimY);
 
       // Stepped pixel headlight beam along the rail ahead of the train at dawn / dusk / night
       const glow = act.trainHeadlightGlow ?? 0;
       if (glow > 0) {
         const noseX = playOx + trainWorldX + trainLayer.w;
         const beamY = playOy + M.railY - 5;
-        ctx.fillStyle = hex(C.signal[3]);
-        ctx.globalAlpha = 0.14 * glow;
-        ctx.fillRect(noseX, beamY - 2, 34, 7);
-        ctx.globalAlpha = 0.24 * glow;
-        ctx.fillRect(noseX, beamY - 1, 20, 5);
-        ctx.globalAlpha = 0.42 * glow;
-        ctx.fillRect(noseX, beamY, 8, 3);
-        ctx.globalAlpha = 1;
+        targetCtx.fillStyle = hex(C.signal[3]);
+        targetCtx.globalAlpha = 0.14 * glow;
+        targetCtx.fillRect(noseX, beamY - 2, 34, 7);
+        targetCtx.globalAlpha = 0.24 * glow;
+        targetCtx.fillRect(noseX, beamY - 1, 20, 5);
+        targetCtx.globalAlpha = 0.42 * glow;
+        targetCtx.fillRect(noseX, beamY, 8, 3);
+        targetCtx.globalAlpha = 1;
       }
     }
 
@@ -600,8 +666,8 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
     const topWireY = playOy + M.railY - 38;
     const wireCol1 = hex(C.steel[1]);
     const wireCol2 = hex(C.steel[2]);
-    ctx.fillStyle = wireCol1;
-    ctx.fillRect(playOx, contactY, WORLD_W, 1);
+    targetCtx.fillStyle = wireCol1;
+    targetCtx.fillRect(playOx, contactY, WORLD_W, 1);
     const masts = M.mastXs || [];
     for (let i = 0; i < masts.length - 1; i++) {
       const x0 = playOx + masts[i] - 8;
@@ -614,10 +680,10 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
         const nx = Math.round(x0 + (x1 - x0) * f);
         const sag = Math.round(Math.sin(f * Math.PI) * (7 + sway * 0.5));
         const ny = topWireY + sag;
-        drawPixelLine(px, py, nx, ny, wireCol2);
+        drawPixelLine(targetCtx, px, py, nx, ny, wireCol2);
         if (s % 2 === 0 && s < steps) {
-          ctx.fillStyle = wireCol1;
-          ctx.fillRect(nx, ny, 1, Math.max(1, contactY - ny));
+          targetCtx.fillStyle = wireCol1;
+          targetCtx.fillRect(nx, ny, 1, Math.max(1, contactY - ny));
         }
         px = nx;
         py = ny;
@@ -631,17 +697,60 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
       const sx = playOx + M.signalPos[0];
       const sy = playOy + M.signalPos[1] + (sigAmber ? 0 : 3);
       if (isNight || M.moodId === 'dusk') {
-        ctx.fillStyle = sigCol;
-        ctx.globalAlpha = 0.28;
-        ctx.fillRect(sx - 1, sy - 1, 4, 4);
-        ctx.globalAlpha = 1;
+        targetCtx.fillStyle = sigCol;
+        targetCtx.globalAlpha = 0.28;
+        targetCtx.fillRect(sx - 1, sy - 1, 4, 4);
+        targetCtx.globalAlpha = 1;
       }
-      ctx.fillStyle = sigCol;
-      ctx.fillRect(sx, sy, 2, 2);
+      targetCtx.fillStyle = sigCol;
+      targetCtx.fillRect(sx, sy, 2, 2);
     }
 
     // 7. FOREGROUND PLANE: dark steel overpass safety balustrade
     drawLayer('fore');
+  }
+
+  /**
+   * Draw one frame at elapsed loop time `t` seconds, smoothly crossfading between
+   * outgoing and incoming mood packs while a time-of-day transition is active.
+   * @param {number} t
+   * @param {number} [nowMs]
+   */
+  function drawFrame(t, nowMs = performance.now()) {
+    if (transition) {
+      const raw = transition.durationMs > 0
+        ? (nowMs - transition.startMs) / transition.durationMs
+        : 1;
+      if (raw >= 1) {
+        transition = null;
+        renderPack(ctx, currentPack, t);
+      } else {
+        const eased = easeInOutCubic(raw);
+        transition.lastProgress = eased;
+        const a = ensureOffscreen('A');
+        const b = ensureOffscreen('B');
+        if (a.ctx && b.ctx) {
+          if (transition.fromSnapshot) {
+            a.ctx.globalAlpha = 1;
+            a.ctx.drawImage(transition.fromSnapshot, 0, 0);
+          } else if (transition.fromPack) {
+            renderPack(a.ctx, transition.fromPack, t);
+          }
+          renderPack(b.ctx, currentPack, t);
+
+          ctx.imageSmoothingEnabled = false;
+          ctx.globalAlpha = 1;
+          ctx.drawImage(a.buf, 0, 0);
+          ctx.globalAlpha = eased;
+          ctx.drawImage(b.buf, 0, 0);
+          ctx.globalAlpha = 1;
+        } else {
+          renderPack(ctx, currentPack, t);
+        }
+      }
+    } else {
+      renderPack(ctx, currentPack, t);
+    }
 
     if (!readyFired) {
       readyFired = true;
@@ -651,7 +760,7 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
 
   function tick(now) {
     const t = pausedTime !== null ? pausedTime : Math.max(0, (now - startMs) / 1000);
-    drawFrame(t);
+    drawFrame(t, now);
     rafId = requestAnimationFrame(tick);
   }
 
@@ -678,29 +787,78 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
     /** Seek and freeze at time `t` seconds (or pass null to resume live clock). */
     setTime(t) {
       pausedTime = t;
-      if (t !== null) drawFrame(t);
+      if (t !== null) {
+        transition = null;
+        drawFrame(t);
+      }
     },
     /**
-     * Lazily load and switch to another mood pack at runtime (cached after first load).
+     * Lazily load and smoothly transition to another mood pack at runtime (cached after first load).
      * Guarded against out-of-order resolution during rapid switching.
      * @param {string} moodId
-     * @param {(progress: { loaded: number, total: number, layerId?: string }) => void} [onProgress]
+     * @param {((progress: { loaded: number, total: number, layerId?: string }) => void) | {
+     *   onProgress?: (progress: { loaded: number, total: number, layerId?: string }) => void,
+     *   animate?: boolean,
+     *   durationMs?: number,
+     * }} [progressOrOpts]
      */
-    async setMood(moodId, onProgress) {
+    async setMood(moodId, progressOrOpts) {
+      const opts = typeof progressOrOpts === 'function'
+        ? { onProgress: progressOrOpts }
+        : (progressOrOpts || {});
       const seq = ++moodSeq;
       const fromCache = isMoodLoaded(moodId);
-      const next = await loadMoodPack(moodId, onProgress);
+      const next = await loadMoodPack(moodId, opts.onProgress);
       if (seq !== moodSeq) {
         return { moodId: next.manifest.moodId, applied: false, fromCache };
       }
+
+      const prevPack = currentPack;
+      const sameMood = prevPack.manifest.moodId === next.manifest.moodId;
+      const durationMs = typeof opts.durationMs === 'number' ? opts.durationMs : DEFAULT_TRANSITION_MS;
+      const shouldAnimate = !sameMood
+        && durationMs > 0
+        && (opts.animate ?? (pausedTime === null));
+
+      const now = performance.now();
+      if (shouldAnimate) {
+        // If interrupting an active transition, snapshot the blended canvas so there is zero visual pop
+        if (transition) {
+          const snap = ensureOffscreen('snap');
+          if (snap.ctx) {
+            snap.ctx.globalAlpha = 1;
+            snap.ctx.drawImage(canvas, 0, 0);
+          }
+          transition = {
+            fromPack: null,
+            fromSnapshot: snap.buf,
+            startMs: now,
+            durationMs,
+            lastProgress: 0,
+          };
+        } else {
+          transition = {
+            fromPack: prevPack,
+            fromSnapshot: null,
+            startMs: now,
+            durationMs,
+            lastProgress: 0,
+          };
+        }
+      } else {
+        transition = null;
+      }
+
       currentPack = next;
       applyMoodTheme(next.manifest.ui, next.manifest.skyZenith);
       resize();
-      const t = pausedTime !== null ? pausedTime : (performance.now() - startMs) / 1000;
-      drawFrame(t);
+      const t = pausedTime !== null ? pausedTime : (now - startMs) / 1000;
+      drawFrame(t, now);
       window.dispatchEvent(new CustomEvent('aozora:moodchange', { detail: { moodId: next.manifest.moodId } }));
-      return { moodId: next.manifest.moodId, applied: true, fromCache };
+      return { moodId: next.manifest.moodId, applied: true, fromCache, animated: shouldAnimate };
     },
+    isTransitioning: () => Boolean(transition),
+    getTransitionProgress: () => (transition ? transition.lastProgress : 1),
     getMoodId: () => currentPack.manifest.moodId,
     isMoodLoaded,
     getLayout: () => ({ ...layout }),
