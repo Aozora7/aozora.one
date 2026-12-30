@@ -533,15 +533,20 @@ export function mountProfileUi(opts = {}) {
       scrollTerminalToBottom();
 
       finishActiveStream = completeClear;
-      let delay = 20;
+      let delay = 55;
       for (let i = 1; i <= def.cmd.length; i++) {
         const slice = def.cmd.slice(0, i);
         timers.push(window.setTimeout(() => {
           cmdSpan.textContent = slice;
         }, delay));
-        delay += 14;
+        delay += 15;
       }
-      timers.push(window.setTimeout(completeClear, delay + 55));
+      delay += 45;
+      const cmdCursor = /** @type {HTMLElement} */ (entry.querySelector('.term-cursor'));
+      timers.push(window.setTimeout(() => {
+        cmdCursor.classList.add('is-hidden');
+      }, delay));
+      timers.push(window.setTimeout(completeClear, delay + 48));
       return true;
     }
 
@@ -587,7 +592,7 @@ export function mountProfileUi(opts = {}) {
     finishActiveStream = completeOutput;
     scrollTerminalToBottom();
 
-    let delay = historyEl.children.length === 1 ? 55 : 18;
+    let delay = 55;
     for (let i = 1; i <= def.cmd.length; i++) {
       const slice = def.cmd.slice(0, i);
       timers.push(window.setTimeout(() => {
@@ -595,7 +600,7 @@ export function mountProfileUi(opts = {}) {
       }, delay));
       delay += 15;
     }
-    delay += 42;
+    delay += 45;
     timers.push(window.setTimeout(() => {
       cmdCursor.classList.add('is-hidden');
     }, delay));
@@ -607,10 +612,10 @@ export function mountProfileUi(opts = {}) {
         for (const el of group) el.classList.add('is-shown');
         scrollTerminalToBottom();
       }, delay));
-      delay += 44;
+      delay += 48;
     }
 
-    timers.push(window.setTimeout(completeOutput, delay + 12));
+    timers.push(window.setTimeout(completeOutput, delay));
     return true;
   }
 
@@ -771,7 +776,8 @@ export function mountProfileUi(opts = {}) {
     };
     btn.addEventListener('pointerenter', preview);
     btn.addEventListener('focus', preview);
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
       const cid = btn.dataset.cmdId;
       if (cid) runCommand(cid);
     });
