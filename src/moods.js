@@ -286,8 +286,8 @@ export const MOODS = {
     rimScale: 0.55,
     celestial: {
       stars: true,
-      starCount: 38,
-      starLowCount: 46,
+      starCount: 44,
+      starLowCount: 64,
       starMaxYFrac: 0.62,
       moon: true,
       moonDx: 132,

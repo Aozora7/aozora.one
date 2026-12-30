@@ -610,7 +610,7 @@
       9232634
     ]
   },
-  "exportedAt": "2026-12-30T03:05:38.182Z",
+  "exportedAt": "2026-12-30T11:56:07.868Z",
   "layers": {
     "sky": {
       "file": "sky.png",
@@ -619,7 +619,7 @@
       "w": 1280,
       "h": 560,
       "parallax": 0.05,
-      "bytes": 11879
+      "bytes": 8604
     },
     "bg4": {
       "file": "bg4.png",

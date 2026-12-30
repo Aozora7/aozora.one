@@ -409,29 +409,63 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
         targetCtx.globalAlpha = 1;
       }
 
-      // Crisp opaque straight-line high-altitude cloud shelves matching sky.png's mood cloud palette
+      // Mood-characteristic high-altitude clouds on tall portrait displays (keep day cumulus unchanged)
       const highClouds = [
         { x: Math.round(W * 0.20), y: Math.round(baseOy * 0.28), w: 58, h: 12 },
         { x: Math.round(W * 0.78), y: Math.round(baseOy * 0.56), w: 72, h: 14 },
         { x: Math.round(W * 0.32), y: Math.round(baseOy * 0.92), w: 54, h: 10 },
         { x: Math.round(W * 0.72), y: Math.round(baseOy * 0.16), w: 40, h: 8 },
       ];
-      const hcTop = hex(isNight ? C.cloud[4] : C.cloud[6]);
-      const hcMid = hex(isNight ? C.cloud[3] : C.cloud[5]);
-      const hcSh1 = hex(isNight ? C.cloud[1] : C.cloud[2]);
-      const hcSh2 = hex(isNight ? C.cloud[0] : C.cloud[1]);
-      for (const hc of highClouds) {
-        const cx0 = hc.x - (hc.w >> 1);
-        const topW = Math.round(hc.w * 0.48) & ~1;
-        targetCtx.fillStyle = hcTop;
-        targetCtx.fillRect(cx0 + Math.round(hc.w * 0.34), hc.y - 4, topW, 4);
-        targetCtx.fillRect(cx0 + 6, hc.y, hc.w - 10, 4);
-        targetCtx.fillStyle = hcMid;
-        targetCtx.fillRect(cx0 + 2, hc.y + 4, hc.w - 4, 2);
-        targetCtx.fillStyle = hcSh1;
-        targetCtx.fillRect(cx0, hc.y + 6, hc.w - 2, 2);
-        targetCtx.fillStyle = hcSh2;
-        targetCtx.fillRect(cx0 + 4, hc.y + 8, hc.w - 10, 2);
+      if (M.moodId === 'day') {
+        for (const hc of highClouds) {
+          const cx0 = hc.x - (hc.w >> 1);
+          const topW = Math.round(hc.w * 0.48) & ~1;
+          targetCtx.fillStyle = hex(C.cloud[6]);
+          targetCtx.fillRect(cx0 + Math.round(hc.w * 0.34), hc.y - 4, topW, 4);
+          targetCtx.fillRect(cx0 + 6, hc.y, hc.w - 10, 4);
+          targetCtx.fillStyle = hex(C.cloud[5]);
+          targetCtx.fillRect(cx0 + 2, hc.y + 4, hc.w - 4, 2);
+          targetCtx.fillStyle = hex(C.cloud[2]);
+          targetCtx.fillRect(cx0, hc.y + 6, hc.w - 2, 2);
+          targetCtx.fillStyle = hex(C.cloud[1]);
+          targetCtx.fillRect(cx0 + 4, hc.y + 8, hc.w - 10, 2);
+        }
+      } else if (isNight) {
+        // Ultra-slender nocturnal high cirrus wisps (no chunky night cumulus!)
+        for (const hc of highClouds) {
+          const rw = Math.round(hc.w * 1.15) & ~1;
+          const cx0 = hc.x - (rw >> 1);
+          targetCtx.fillStyle = hex(C.cloud[3]);
+          targetCtx.fillRect(cx0 + 10, hc.y, rw - 20, 2);
+          targetCtx.fillStyle = hex(C.cloud[1]);
+          targetCtx.fillRect(cx0 + 2, hc.y + 2, rw - 4, 2);
+          targetCtx.fillStyle = hex(C.cloud[0]);
+          targetCtx.fillRect(cx0 + 14, hc.y + 4, Math.max(8, rw - 28), 2);
+        }
+      } else if (M.moodId === 'dusk') {
+        // Quiet muted twilight altocumulus ribbons (restrained contrast against dark cobalt upper sky)
+        for (const hc of highClouds) {
+          const rw = Math.round(hc.w * 1.15) & ~1;
+          const cx0 = hc.x - (rw >> 1);
+          targetCtx.fillStyle = hex(C.cloud[1]);
+          targetCtx.fillRect(cx0 + 8, hc.y, rw - 16, 2);
+          targetCtx.fillStyle = hex(C.cloud[2]);
+          targetCtx.fillRect(cx0 + 2, hc.y + 2, rw - 4, 2);
+          targetCtx.fillStyle = hex(C.cloud[3]);
+          targetCtx.fillRect(cx0 + 10, hc.y + 4, Math.max(8, rw - 20), 2);
+        }
+      } else {
+        // Dawn: calm slender morning cirrus ribbons
+        for (const hc of highClouds) {
+          const rw = Math.round(hc.w * 1.25) & ~1;
+          const cx0 = hc.x - (rw >> 1);
+          targetCtx.fillStyle = hex(C.cloud[6]);
+          targetCtx.fillRect(cx0 + 10, hc.y, rw - 18, 2);
+          targetCtx.fillStyle = hex(C.cloud[5]);
+          targetCtx.fillRect(cx0 + 2, hc.y + 2, rw - 4, 2);
+          targetCtx.fillStyle = hex(C.cloud[2]);
+          targetCtx.fillRect(cx0 + 6, hc.y + 4, rw - 12, 2);
+        }
       }
     } else {
       targetCtx.fillStyle = mixRgbHex(topRgb, topRgb, 0);
@@ -479,17 +513,47 @@ export function createCityRuntime({ canvas, pack, explicitSize = null }) {
       const puffBaseY = Math.max(18, baseOy > 30 ? Math.round(baseOy * 0.55) : 18);
       for (let i = 0; i < 3; i++) {
         const cu = cycle(t + i * (T / 3), T, 1);
-        const wx = Math.round(-70 + cu * (W + 150));
-        const wy = Math.round(puffBaseY + i * (baseOy > 30 ? 44 : 16));
-        const cw = 18 + (i % 2) * 8;
-        targetCtx.globalAlpha = isNight ? 0.42 : 0.72;
-        targetCtx.fillStyle = hex(isNight ? C.cloud[4] : C.cloud[6]);
-        targetCtx.fillRect(wx + 4, wy - 2, cw - 8, 2);
-        targetCtx.fillRect(wx + 2, wy, cw - 2, 2);
-        targetCtx.fillStyle = hex(isNight ? C.cloud[1] : C.cloud[2]);
-        targetCtx.fillRect(wx, wy + 2, cw, 2);
-        targetCtx.fillStyle = hex(isNight ? C.cloud[0] : C.cloud[1]);
-        targetCtx.fillRect(wx + 2, wy + 4, cw - 4, 2);
+        const wx = Math.round(-80 + cu * (W + 170));
+        const wy = Math.round(puffBaseY + i * (baseOy > 30 ? 44 : 18));
+        if (M.moodId === 'day') {
+          const cw = 18 + (i % 2) * 8;
+          targetCtx.globalAlpha = 0.72;
+          targetCtx.fillStyle = hex(C.cloud[6]);
+          targetCtx.fillRect(wx + 4, wy - 2, cw - 8, 2);
+          targetCtx.fillRect(wx + 2, wy, cw - 2, 2);
+          targetCtx.fillStyle = hex(C.cloud[2]);
+          targetCtx.fillRect(wx, wy + 2, cw, 2);
+          targetCtx.fillStyle = hex(C.cloud[1]);
+          targetCtx.fillRect(wx + 2, wy + 4, cw - 4, 2);
+        } else if (isNight) {
+          // Thin nocturnal drifting cirrus wisps (never puffy cumulus!)
+          const cw = 28 + (i % 2) * 12;
+          targetCtx.globalAlpha = 0.36;
+          targetCtx.fillStyle = hex(C.cloud[3]);
+          targetCtx.fillRect(wx + 6, wy, cw - 12, 2);
+          targetCtx.fillStyle = hex(C.cloud[1]);
+          targetCtx.fillRect(wx, wy + 2, cw, 2);
+        } else if (M.moodId === 'dusk') {
+          // Quiet muted evening cloud wisps (never louder than the foreground!)
+          const cw = 24 + (i % 2) * 10;
+          targetCtx.globalAlpha = 0.46;
+          targetCtx.fillStyle = hex(C.cloud[2]);
+          targetCtx.fillRect(wx + 4, wy, cw - 8, 2);
+          targetCtx.fillStyle = hex(C.cloud[3]);
+          targetCtx.fillRect(wx, wy + 2, cw, 2);
+          targetCtx.fillStyle = hex(C.cloud[4]);
+          targetCtx.fillRect(wx + 6, wy + 4, cw - 12, 2);
+        } else {
+          // Dawn: slender flat-bottomed morning cirrus streaks
+          const cw = 28 + (i % 2) * 12;
+          targetCtx.globalAlpha = 0.66;
+          targetCtx.fillStyle = hex(C.cloud[6]);
+          targetCtx.fillRect(wx + 6, wy, cw - 10, 2);
+          targetCtx.fillStyle = hex(C.cloud[3]);
+          targetCtx.fillRect(wx, wy + 2, cw, 2);
+          targetCtx.fillStyle = hex(C.cloud[2]);
+          targetCtx.fillRect(wx + 4, wy + 4, cw - 8, 2);
+        }
       }
     }
     targetCtx.globalAlpha = 1;
