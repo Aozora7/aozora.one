@@ -282,7 +282,14 @@ export function mountLoginScreen(opts = {}) {
  *   config?: typeof CONFIG,
  *   instant?: boolean,
  *   timeController?: {
- *     getState: () => { mode: 'auto' | 'manual', moodId: string, autoMoodId: string, loadingMoodId: string | null },
+ *     getState: () => {
+ *       mode: 'auto' | 'manual',
+ *       moodId: string,
+ *       autoMoodId: string,
+ *       loadingMoodId: string | null,
+ *       source?: 'solar' | 'schedule',
+ *       schedule?: import('./time.js').MoodSchedule,
+ *     },
  *     select: (target: any) => Promise<any>,
  *     subscribe: (fn: () => void) => () => void,
  *   } | null
@@ -291,7 +298,7 @@ export function mountLoginScreen(opts = {}) {
 export function mountProfileUi(opts = {}) {
   const cfg = opts.config ?? CONFIG;
   const { site, profile, labels, behavior } = cfg;
-  const schedule = { ...DEFAULT_SCHEDULE, ...(cfg.timeOfDay?.schedule || {}) };
+  const fallbackSchedule = { ...DEFAULT_SCHEDULE, ...(cfg.timeOfDay?.schedule || {}) };
   const moodLabels = labels.moodLabels || { dawn: 'dawn', day: 'day', dusk: 'dusk', night: 'night' };
   const instantDefault = Boolean(opts.instant || !behavior.bootAnimation);
   const timeCtrl = opts.timeController ?? null;
@@ -319,11 +326,14 @@ export function mountProfileUi(opts = {}) {
   const promptPrefix = `<span class="ansi-green">${user}</span><span class="ansi-dim">@</span><span class="ansi-cyan">${hostName}</span><span class="ansi-dim">:</span><span class="ansi-blue">~</span><span class="ansi-dim">$</span>`;
 
   const commands = createCommandRegistry({ config: cfg, iconSvg });
-  const initTime = timeCtrl ? timeCtrl.getState() : { mode: 'auto', moodId: 'day', autoMoodId: 'day', loadingMoodId: null };
+  const initTime = timeCtrl
+    ? timeCtrl.getState()
+    : { mode: 'auto', moodId: 'day', autoMoodId: 'day', loadingMoodId: null, schedule: fallbackSchedule };
+  const initSchedule = initTime.schedule || fallbackSchedule;
 
   const trayMoodOptionsHtml = MOOD_IDS.map((id) => {
     const lbl = moodLabels[id] || id;
-    const hourStr = formatScheduleHour(schedule[id]);
+    const hourStr = formatScheduleHour(initSchedule[id]);
     return `
       <button type="button" class="tray-opt" role="menuitemradio" data-time-opt="${id}" aria-checked="false">
         <span class="tray-opt-led" aria-hidden="true"></span>
@@ -661,6 +671,8 @@ export function mountProfileUi(opts = {}) {
       trayAutoMeta.textContent = isLoading && st.mode === 'auto' ? '...' : autoLabel;
     }
 
+    const activeSchedule = st.schedule || fallbackSchedule;
+
     for (const el of trayOptBtns) {
       const btn = /** @type {HTMLButtonElement} */ (el);
       const opt = btn.dataset.timeOpt || '';
@@ -673,7 +685,9 @@ export function mountProfileUi(opts = {}) {
       if (opt !== 'auto') {
         const metaEl = btn.querySelector(`[data-opt-meta="${opt}"]`);
         if (metaEl) {
-          metaEl.textContent = isOptLoading ? '[...]' : formatScheduleHour(schedule[/** @type {keyof typeof schedule} */ (opt)]);
+          metaEl.textContent = isOptLoading
+            ? '[...]'
+            : formatScheduleHour(activeSchedule[/** @type {keyof typeof activeSchedule} */ (opt)]);
         }
       }
     }

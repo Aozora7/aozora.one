@@ -10,7 +10,7 @@ Guide for coding agents working in `aozora.one`.
 
 The codebase has a strict split between the **live browser runtime** and the **offline WebGL2 art pipeline**:
 
-- **Live browser runtime** (`index.html`, `styles.css`, `config.js`, `main.js`, `src/time.js`, `src/runtime.js`, `src/commands.js`, `src/ui.js`):
+- **Live browser runtime** (`index.html`, `styles.css`, `config.js`, `main.js`, `src/tz-coords.js`, `src/time.js`, `src/runtime.js`, `src/commands.js`, `src/ui.js`):
   - Pure static ES modules with zero external runtime dependencies and no bundler.
   - **NEVER import `engine/pixelcore.js`, `src/moods.js`, or `src/scene.js` from any live runtime file.** Importing the offline engine into the live bundle defeats instant startup and pulls WebGL2 baking code into the browser.
   - Composites pre-rendered, palette-snapped PNG layers from `assets/moods/<mood>/` onto a 2D canvas.
@@ -26,7 +26,8 @@ The codebase has a strict split between the **live browser runtime** and the **o
 | `index.html` | Static entry document (`#canvas-wrap`, `#view`, `#profile-overlay`, `#login-screen`, `#err`). |
 | `styles.css` | Pixel-art desktop bar, recessed system tray, tray popover menu, scrollable terminal window, `ls -l` rows, shell autocomplete menu, login screen, and responsive layout rules synced to `--ui-*` CSS variables. |
 | `main.js` | Entry point: resolves initial time-of-day mood, applies immediate fallback theme tokens, mounts login screen, lazily loads only the active mood pack, starts the canvas runtime, syncs local clock boundaries in `auto` mode, and exposes `window.__aozora`. |
-| `src/time.js` | Shared zero-dependency time-of-day definitions (`MOOD_IDS`, `DEFAULT_SCHEDULE`, `MOOD_PRESETS`, `resolveMoodForHour`, `resolveMoodForDate`, `isValidMoodId`). Single source of truth for UI theme tokens shared between live runtime (`main.js`) and offline exporter (`src/moods.js`). |
+| `src/tz-coords.js` | Compact zero-dependency IANA time zone → `[lat, lon]` lookup table (418 `zone.tab` cities + CLDR/ICU and legacy aliases) for coarse, permission-free sunrise/sunset estimation. Non-geographic zones (`UTC`, `Etc/*`) resolve to `null`. |
+| `src/time.js` | Shared zero-dependency solar astronomy resolver (`computeSolarPosition`, `computeSolarSchedule`, `resolveMoodForSolar`, `resolveTimeOfDay`, `wallClockToUtcMs`), static fallback schedule (`DEFAULT_SCHEDULE`, `resolveMoodForHour`, `resolveMoodForDate`), and UI theme tokens (`MOOD_IDS`, `MOOD_PRESETS`, `isValidMoodId`) shared between live runtime (`main.js`) and offline exporter (`src/moods.js`). |
 | `src/runtime.js` | 2D Canvas compositor, integer pixel scaling (`computeViewportLayout`), lazy mood pack loader (`loadMoodPack`) with in-memory cache (`packCache`) and in-flight promise deduplication (`pendingLoads`), race-safe `setMood()`, and mood-aware live animations (stars, birds, clouds, beacons, glints, steam, distant shuttle, commuter train + headlight beam, swaying catenary wires, wind-swayed tree canopies). |
 | `src/commands.js` | Extensible zero-dependency terminal command registry (`createCommandRegistry`: `whoami`, `ls -l` rendering `CONFIG.projects` with `href` on each project name, and `clear`). |
 | `src/ui.js` | Pixel-art OS login screen (`mountLoginScreen`), desktop top bar, constant-size scrollable terminal runner with streaming output, delegated clipboard copy, single-line inline autocomplete suggestions after the prompt, 16×16 integer-rect crispEdges SVG icon library, and accessible system tray time-of-day popover (`mountProfileUi`). |
@@ -38,8 +39,8 @@ The codebase has a strict split between the **live browser runtime** and the **o
 
 ## Time of Day & Lazy Loading Contracts
 
-1. **Mood IDs:** `dawn`, `day`, `dusk`, `night` (default schedule: `dawn: 5`, `day: 8`, `dusk: 17`, `night: 20`).
-2. **Default behavior:** `CONFIG.site.defaultMood` is `'auto'`, resolving to the viewer's local clock via `resolveMoodForDate()`.
+1. **Mood IDs:** `dawn`, `day`, `dusk`, `night` (solar elevation thresholds `-6°` civil twilight to `+4°` golden hour centered on sunrise/sunset; static fallback schedule: `dawn: 5`, `day: 8`, `dusk: 17`, `night: 20`).
+2. **Default behavior:** `CONFIG.site.defaultMood` is `'auto'` and `CONFIG.timeOfDay.solar` is `true`, resolving coarsely from the viewer's IANA time zone via `resolveTimeOfDay()` with zero location prompts or network requests, and falling back cleanly to `CONFIG.timeOfDay.schedule` for non-geographic zones (`UTC`, `Etc/*`) or when `solar: false`.
 3. **Strict lazy loading:** On initial load, ONLY the resolved active mood's `manifest.json` and PNGs may be fetched. Never preload inactive moods. Switching moods via the tray menu fetches a mood pack once, caches it in `packCache`, and serves subsequent switches with zero network requests.
 4. **Race safety:** `runtime.setMood()` uses a monotonic sequence guard (`moodSeq`) so rapid switching never applies a stale earlier fetch over a newer selection.
 5. **No theme flash:** `main.js` calls `applyMoodTheme(MOOD_PRESETS[activeMoodId].ui, MOOD_PRESETS[activeMoodId].skyZenith)` synchronously before fetching assets so the page background, `<meta name="theme-color">`, and OS login screen match the active time of day immediately.
@@ -61,6 +62,10 @@ uv run python -m http.server 3000
 
 - `?mood=auto|dawn|day|dusk|night` — start in `auto` or manual mood
 - `?hour=0..23` — simulate local viewer hour without changing system clock
+- `?tz=Europe/Riga` — simulate an IANA time zone (e.g., `Asia/Tokyo`, `Atlantic/Reykjavik`, `UTC`)
+- `?date=YYYY-MM-DD` — simulate a calendar date (e.g., `2026-06-21`, `2026-12-21`)
+- `?lat=57&lon=24.1` — simulate explicit coordinates
+- `?solar=0|1` — toggle solar sunrise/sunset mode vs. static schedule fallback
 - `?t=1.2` — freeze animation at exact loop time `t` seconds (also skips login screen & boot animation)
 - `?nohud=1` — hide desktop bar and terminal overlay
 - `?size=480x270` — force fixed internal resolution
@@ -68,7 +73,7 @@ uv run python -m http.server 3000
 ### Debug runtime handle (`window.__aozora`)
 
 - `window.__aozora.setMood('dawn' | 'day' | 'dusk' | 'night' | 'auto')`
-- `window.__aozora.getTimeState()` — `{ mode, moodId, autoMoodId, loadingMoodId, loadedMoods }`
+- `window.__aozora.getTimeState()` — `{ mode, moodId, autoMoodId, loadingMoodId, loadedMoods, source, schedule, solar }`
 - `window.__aozora.isMoodLoaded(id)` / `window.__aozora.getLoadedMoods()`
 - `window.__aozora.ui` — `minimize()`, `restore()`, `openTimeMenu()`, `closeTimeMenu()`, `isTimeMenuOpen()`, `isMinimized()`, `runCommand(cmd, opts)`, `getCommands()`, `clear()`
 

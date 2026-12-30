@@ -11,6 +11,10 @@
  * URL params:
  *   ?mood=auto|dawn|day|dusk|night  Override initial mood (default: CONFIG.site.defaultMood -> 'auto')
  *   ?hour=0..23                     Simulate viewer local hour (useful for testing auto time of day)
+ *   ?tz=Europe/Riga                 Simulate an IANA time zone (e.g., Asia/Tokyo, UTC)
+ *   ?date=YYYY-MM-DD                Simulate a calendar date (e.g., 2026-06-21, 2026-12-21)
+ *   ?lat=57&lon=24.1                Simulate explicit geographic coordinates
+ *   ?solar=0|1                      Enable or disable solar sunrise/sunset mode
  *   ?size=480x270                   Force a fixed internal resolution (testing)
  *   ?nohud=1                        Hide terminal profile overlay
  *   ?t=0                            Freeze animation at exact time t seconds (deterministic screenshots)
@@ -19,8 +23,8 @@ import { CONFIG } from './config.js';
 import {
   MOOD_PRESETS,
   isValidMoodId,
-  resolveMoodForDate,
-  resolveMoodForHour,
+  resolveTimeOfDay,
+  wallClockToUtcMs,
 } from './src/time.js';
 import {
   loadMoodPack,
@@ -33,15 +37,92 @@ import { mountLoginScreen, mountProfileUi } from './src/ui.js';
 
 const params = new URLSearchParams(location.search);
 const schedule = CONFIG.timeOfDay?.schedule;
+const solarParam = params.get('solar');
+const useSolar = solarParam === '0' || solarParam === 'false'
+  ? false
+  : (solarParam === '1' || solarParam === 'true' ? true : CONFIG.timeOfDay?.solar !== false);
+
+const tzOverride = params.has('tz') ? (params.get('tz') || '').trim() || null : undefined;
+const latParam = params.has('lat') ? Number(params.get('lat')) : NaN;
+const lonParam = params.has('lon') ? Number(params.get('lon')) : NaN;
+const coordsOverride = Number.isFinite(latParam) && Number.isFinite(lonParam)
+  ? { lat: latParam, lon: lonParam }
+  : undefined;
+
 const simulatedHour = params.has('hour') && Number.isFinite(Number(params.get('hour')))
-  ? Number(params.get('hour'))
+  ? ((Number(params.get('hour')) % 24) + 24) % 24
   : null;
 
-/** Resolve the automatic mood for the viewer's current local time (or simulated ?hour). */
+const rawDateParam = params.get('date');
+const dateMatch = rawDateParam ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(rawDateParam.trim()) : null;
+const simulatedDate = dateMatch
+  ? { year: Number(dateMatch[1]), month: Number(dateMatch[2]), day: Number(dateMatch[3]) }
+  : null;
+
+const timeOptions = {
+  solar: useSolar,
+  schedule,
+  solarElevation: CONFIG.timeOfDay?.solarElevation,
+  timeZone: tzOverride,
+  coords: coordsOverride,
+};
+
+/** Build the effective Date for automatic time-of-day evaluation (respecting ?date, ?hour, and ?tz). */
+function getEvaluationDate() {
+  const now = new Date();
+  if (simulatedHour === null && simulatedDate === null) return now;
+
+  let year = now.getFullYear();
+  let month = now.getMonth() + 1;
+  let day = now.getDate();
+  let hourFloat = now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
+
+  if (tzOverride && (simulatedDate === null || simulatedHour === null)) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: tzOverride,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+      }).formatToParts(now);
+      let zh = 0, zm = 0, zs = 0;
+      for (const p of parts) {
+        if (p.type === 'year') year = Number(p.value);
+        else if (p.type === 'month') month = Number(p.value);
+        else if (p.type === 'day') day = Number(p.value);
+        else if (p.type === 'hour') zh = Number(p.value) % 24;
+        else if (p.type === 'minute') zm = Number(p.value);
+        else if (p.type === 'second') zs = Number(p.value);
+      }
+      hourFloat = zh + zm / 60 + zs / 3600;
+    } catch {
+      // Invalid ?tz falls back to browser local date parts above.
+    }
+  }
+
+  if (simulatedDate !== null) {
+    year = simulatedDate.year;
+    month = simulatedDate.month;
+    day = simulatedDate.day;
+  }
+  if (simulatedHour !== null) {
+    hourFloat = simulatedHour;
+  }
+  return new Date(wallClockToUtcMs(year, month, day, hourFloat, tzOverride ?? null));
+}
+
+/** Resolve the automatic time-of-day state (mood, solar metadata, and today's transition schedule). */
+function getClockState() {
+  return resolveTimeOfDay(getEvaluationDate(), timeOptions);
+}
+
+/** Resolve the automatic mood for the viewer's current local time (or simulated ?hour/?date/?tz). */
 function getClockMood() {
-  return simulatedHour !== null
-    ? resolveMoodForHour(simulatedHour, schedule)
-    : resolveMoodForDate(new Date(), schedule);
+  return getClockState().moodId;
 }
 
 const rawMoodParam = params.get('mood');
@@ -105,12 +186,25 @@ if (frozenT !== null && Number.isFinite(frozenT)) {
 const timeListeners = new Set();
 
 function getTimeState() {
+  const clock = getClockState();
   return {
     mode: timeMode,
     moodId: activeMoodId,
-    autoMoodId: getClockMood(),
+    autoMoodId: clock.moodId,
     loadingMoodId,
     loadedMoods: getLoadedMoods(),
+    source: clock.source,
+    schedule: clock.schedule,
+    solar: clock.source === 'solar'
+      ? {
+          timeZone: clock.timeZone,
+          lat: clock.lat,
+          lon: clock.lon,
+          elevation: clock.elevation,
+          sunrise: clock.sunrise,
+          sunset: clock.sunset,
+        }
+      : null,
   };
 }
 
@@ -168,7 +262,7 @@ const timeController = {
 };
 
 // Keep Auto mode synchronized when the viewer's local clock crosses a time-of-day boundary
-if (frozenT === null && simulatedHour === null) {
+if (frozenT === null && simulatedHour === null && simulatedDate === null) {
   window.setInterval(() => {
     if (timeMode !== 'auto') return;
     const clockMood = getClockMood();

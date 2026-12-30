@@ -14,8 +14,14 @@ export const CONFIG = {
         canvasAriaLabel: "Animated pixel-art cityscape"
     },
 
-    /** Dynamic time-of-day local-hour boundaries (24-hour clock, inclusive). */
+    /** Dynamic time-of-day solar calculation and fallback local-hour boundaries (24-hour clock, inclusive). */
     timeOfDay: {
+        /**
+         * Coarsely estimate sunrise/sunset from the visitor's IANA time zone coordinates
+         * (no location prompt, no network requests). Falls back to `schedule` when disabled
+         * or for non-geographic zones such as `UTC`.
+         */
+        solar: true,
         schedule: {
             dawn: 5, // 05:00 – 07:59
             day: 8, // 08:00 – 16:59

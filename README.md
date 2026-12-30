@@ -6,7 +6,7 @@ Designed to work cleanly on GitHub Pages with no build step: the live site compo
 
 ## Features
 
-- **Dynamic time of day (`dawn`, `day`, `dusk`, `night`)** — defaults to the viewer's local clock (`auto`) and switches automatically across time-of-day boundaries, syncing both the cityscape and the desktop UI theme tokens.
+- **Dynamic solar time of day (`dawn`, `day`, `dusk`, `night`)** — defaults to `auto`, coarsely estimating local sunrise, sunset, and twilight times from the viewer's IANA time zone (no location permission, no network requests) with seamless fallback to fixed clock hours for `UTC`/generic zones, syncing both the cityscape and desktop UI theme tokens.
 - **Desktop system tray switcher** — a pixel-art time-of-day icon sits beside the clock in the top desktop bar, opening a compact tray menu to switch between `auto` and any manual mood (`dawn`, `day`, `dusk`, `night`).
 - **Lazy asset loading & caching** — only the active mood's PNG layer pack is downloaded on initial page load; other moods are fetched on demand when selected and cached in memory for instant reuse.
 - **Single-file configuration** — edit [`config.js`](config.js) to change every visible string, link, time-of-day schedule boundary, tooltip, ARIA label, and UI toggle.
@@ -20,7 +20,7 @@ Designed to work cleanly on GitHub Pages with no build step: the live site compo
 Open [`config.js`](config.js) and edit the `CONFIG` object:
 
 - `site` — browser `<title>`, `<meta name="description">`, `defaultMood` (`'auto'` for viewer's local time, or pin `'dawn' | 'day' | 'dusk' | 'night'`), and canvas ARIA label.
-- `timeOfDay` — `schedule` start hours (`dawn: 5`, `day: 8`, `dusk: 17`, `night: 20`) on the viewer's 24-hour local clock.
+- `timeOfDay` — `solar` toggle (`true` by default, using coarse IANA time-zone coordinates for real seasonal sunrise/sunset transitions) and fallback `schedule` start hours (`dawn: 5`, `day: 8`, `dusk: 17`, `night: 20`) on the viewer's 24-hour local clock.
 - `profile` — `name`, `host`, optional `handle` and `bio` (set either to `''` to hide), and the terminal `command`.
 - `links` — array of `{ id, label, meta, icon, href }` or `{ id, label, meta, icon, copy }` items. Set `href` to open a URL/`mailto:` link, or set `copy` (a string, or `true` to copy `meta`) to render a click-to-copy button with `[copy]` / `[copied!]` terminal feedback. Built-in 16×16 pixel icon keys:
   `github`, `twitter`, `x`, `mail`, `globe`, `discord`, `bluesky`, `blog`, `rss`.
@@ -50,6 +50,10 @@ Useful query parameters for previewing and testing:
 
 - `?mood=auto|dawn|day|dusk|night` — start in auto mode or pin a specific mood manually
 - `?hour=0..23` — simulate the viewer's local hour for testing auto resolution
+- `?tz=Europe/Riga` — simulate an IANA time zone (e.g., `Asia/Tokyo`, `UTC`)
+- `?date=YYYY-MM-DD` — simulate a calendar date (e.g., `2026-06-21`, `2026-12-21`)
+- `?lat=57&lon=24.1` — simulate explicit coordinates
+- `?solar=0|1` — toggle solar sunrise/sunset mode on or off
 - `?t=0` — freeze animation at exact loop time `t` seconds (skips login screen & boot animation)
 - `?nohud=1` — hide the desktop bar and terminal overlay
 - `?size=480x270` — force an explicit internal canvas resolution
@@ -99,7 +103,8 @@ Additional moods can be switched dynamically via the desktop tray icon, `?mood=<
 │   ├── dusk/
 │   └── night/
 ├── src/
-│   ├── time.js                # Zero-dependency time-of-day schedule & lightweight UI theme presets
+│   ├── tz-coords.js           # Compact IANA time zone -> [lat, lon] lookup for permission-free solar math
+│   ├── time.js                # Zero-dependency solar schedule resolver, fallback hours & UI theme presets
 │   ├── runtime.js             # Lightweight 2D canvas cityscape compositor & lazy mood pack cache
 │   ├── commands.js            # Extensible terminal command registry (whoami, ls -l, clear)
 │   ├── ui.js                  # Terminal window, autocomplete runner, 16x16 pixel icons & tray switcher
